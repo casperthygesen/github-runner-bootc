@@ -1,8 +1,8 @@
 # Image signing
 
-The OS images (`ghcr.io/cthtrifork/github-runner-bootc` and `ghcr.io/cthtrifork/offline-github-runner-bootc`) are signed
+The OS images (`ghcr.io/casperthygesen/github-runner-bootc` and `ghcr.io/casperthygesen/offline-github-runner-bootc`) are signed
 with a cosign key pair when they are built on `main`. The hosts refuse an image of ours that is not signed by it
-([#42](https://github.com/cthtrifork/github-runner-bootc/issues/42)).
+([#42](https://github.com/casperthygesen/github-runner-bootc/issues/42)).
 
 Why a key and not keyless signing: the host checks signatures with podman's `policy.json`, and its keyless (Fulcio) rule only
 accepts an email identity. A GitHub Actions certificate names a workflow, not an email, so it cannot be expressed there.
@@ -28,15 +28,15 @@ Without the secrets the build on `main` fails at the signing step.
 ## Check a signature
 
 ```sh
-cosign verify --key cosign.pub --insecure-ignore-tlog=true ghcr.io/cthtrifork/github-runner-bootc:latest
+cosign verify --key cosign.pub --insecure-ignore-tlog=true ghcr.io/casperthygesen/github-runner-bootc:latest
 ```
 
 ## On the hosts
 
 The image ships `cosign.pub` (`/usr/share/github-runner/cosign.pub`), `/etc/containers/policy.json` and
 `/etc/containers/registries.d/github-runner.yaml`. The policy requires a `sigstoreSigned` signature from that key
-(`signedIdentity: matchRepository`, which is what cosign signatures can express) for `ghcr.io/cthtrifork/github-runner-bootc` and
-`ghcr.io/cthtrifork/offline-github-runner-bootc`, and accepts every other image (the official runner image, for one).
+(`signedIdentity: matchRepository`, which is what cosign signatures can express) for `ghcr.io/casperthygesen/github-runner-bootc` and
+`ghcr.io/casperthygesen/offline-github-runner-bootc`, and accepts every other image (the official runner image, for one).
 `bootc upgrade`, `bootc switch` and `podman pull` all use it, so an unsigned image of ours, including an older tag from before
 signing, is refused with "A signature was required, but no signature exists".
 

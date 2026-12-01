@@ -1,6 +1,6 @@
 # Design: a key broker for the runner hosts
 
-Status: **proposal, not implemented.** Tracked in [#38](https://github.com/cthtrifork/github-runner-bootc/issues/38).
+Status: **proposal, not implemented.** Tracked in [#38](https://github.com/casperthygesen/github-runner-bootc/issues/38).
 
 ## Problem
 

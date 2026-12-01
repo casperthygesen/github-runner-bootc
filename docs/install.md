@@ -18,7 +18,7 @@ Every ISO has a signed build provenance attestation (Sigstore) from this reposit
 [GitHub CLI](https://cli.github.com/) (`gh auth login` once):
 
 ```sh
-gh attestation verify github-runner-bootc-latest.iso -R cthtrifork/github-runner-bootc
+gh attestation verify github-runner-bootc-latest.iso -R casperthygesen/github-runner-bootc
 ```
 
 It prints the SHA-256 of the file and the workflow that built it; the SHA-256 of the ISO is also in the summary of the

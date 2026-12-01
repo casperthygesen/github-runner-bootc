@@ -1,6 +1,6 @@
 [Unit]
 Description=Load or pull the runner image into the container storage
-Documentation=https://github.com/cthtrifork/github-runner-bootc
+Documentation=https://github.com/casperthygesen/github-runner-bootc
 Wants=network-online.target
 After=network-online.target
 RequiresMountsFor=/var/lib/containers

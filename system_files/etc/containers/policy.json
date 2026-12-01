@@ -2,10 +2,10 @@
   "default": [{ "type": "insecureAcceptAnything" }],
   "transports": {
     "docker": {
-      "ghcr.io/cthtrifork/github-runner-bootc": [
+      "ghcr.io/casperthygesen/github-runner-bootc": [
         { "type": "sigstoreSigned", "keyPath": "/usr/share/github-runner/cosign.pub", "signedIdentity": { "type": "matchRepository" } }
       ],
-      "ghcr.io/cthtrifork/offline-github-runner-bootc": [
+      "ghcr.io/casperthygesen/offline-github-runner-bootc": [
         { "type": "sigstoreSigned", "keyPath": "/usr/share/github-runner/cosign.pub", "signedIdentity": { "type": "matchRepository" } }
       ]
     }
