@@ -2,11 +2,11 @@
 
 # github-runner-bootc
 
-[![Build](https://github.com/cthtrifork/github-runner-bootc/actions/workflows/build.yaml/badge.svg?branch=main)](https://github.com/cthtrifork/github-runner-bootc/actions/workflows/build.yaml)
-[![Lint](https://github.com/cthtrifork/github-runner-bootc/actions/workflows/lint.yaml/badge.svg?branch=main)](https://github.com/cthtrifork/github-runner-bootc/actions/workflows/lint.yaml)
-[![Release](https://img.shields.io/github/v/release/cthtrifork/github-runner-bootc?display_name=tag&label=release)](https://github.com/cthtrifork/github-runner-bootc/releases/latest)
-[![Released](https://img.shields.io/github/release-date/cthtrifork/github-runner-bootc?label=released)](https://github.com/cthtrifork/github-runner-bootc/releases/latest)
-[![Last commit](https://img.shields.io/github/last-commit/cthtrifork/github-runner-bootc/main?label=last%20commit)](https://github.com/cthtrifork/github-runner-bootc/commits/main)
+[![Build](https://github.com/casperthygesen/github-runner-bootc/actions/workflows/build.yaml/badge.svg?branch=main)](https://github.com/casperthygesen/github-runner-bootc/actions/workflows/build.yaml)
+[![Lint](https://github.com/casperthygesen/github-runner-bootc/actions/workflows/lint.yaml/badge.svg?branch=main)](https://github.com/casperthygesen/github-runner-bootc/actions/workflows/lint.yaml)
+[![Release](https://img.shields.io/github/v/release/casperthygesen/github-runner-bootc?display_name=tag&label=release)](https://github.com/casperthygesen/github-runner-bootc/releases/latest)
+[![Released](https://img.shields.io/github/release-date/casperthygesen/github-runner-bootc?label=released)](https://github.com/casperthygesen/github-runner-bootc/releases/latest)
+[![Last commit](https://img.shields.io/github/last-commit/casperthygesen/github-runner-bootc/main?label=last%20commit)](https://github.com/casperthygesen/github-runner-bootc/commits/main)
 
 A [bootc](https://containers.github.io/bootc/) image (Fedora 45, x86_64) that turns a VM or a bare-metal host into
 ephemeral self-hosted GitHub Actions runners. Every job runs in a fresh container from the official
@@ -14,8 +14,8 @@ ephemeral self-hosted GitHub Actions runners. Every job runs in a fresh containe
 
 | Image | Runner image | Download (compressed) | Installer ISO | Use it when | Links |
 |---|---|---|---|---|---|
-| `ghcr.io/cthtrifork/github-runner-bootc` | pulled once on the first boot | 1.0 GiB, then 0.5 GiB on the first boot: 1.5 GiB | [2.2 GiB](https://shared-files.portableinfo.cloud/github-runner-bootc-latest.iso) | the host can reach a registry or a mirror | [package](https://github.com/cthtrifork/github-runner-bootc/pkgs/container/github-runner-bootc) |
-| `ghcr.io/cthtrifork/offline-github-runner-bootc` | embedded in the OS image | 1.5 GiB, nothing more to pull | [2.7 GiB](https://shared-files.portableinfo.cloud/github-runner-offline-bootc-latest.iso) | the host has no registry or network (airgap) | [package](https://github.com/cthtrifork/github-runner-bootc/pkgs/container/offline-github-runner-bootc) |
+| `ghcr.io/casperthygesen/github-runner-bootc` | pulled once on the first boot | 1.0 GiB, then 0.5 GiB on the first boot: 1.5 GiB | [2.2 GiB](https://shared-files.portableinfo.cloud/github-runner-bootc-latest.iso) | the host can reach a registry or a mirror | [package](https://github.com/casperthygesen/github-runner-bootc/pkgs/container/github-runner-bootc) |
+| `ghcr.io/casperthygesen/offline-github-runner-bootc` | embedded in the OS image | 1.5 GiB, nothing more to pull | [2.7 GiB](https://shared-files.portableinfo.cloud/github-runner-offline-bootc-latest.iso) | the host has no registry or network (airgap) | [package](https://github.com/casperthygesen/github-runner-bootc/pkgs/container/offline-github-runner-bootc) |
 
 The total is the same: the offline image only moves the runner image from the first boot into the OS image. Sizes are the
 compressed registry sizes of the latest release; the installed system and the jobs' images and builds need much more disk,
@@ -31,7 +31,7 @@ so plan for tens of GiB.
 The installed sizes above were measured with the previous, larger runner image (2.9 GiB compressed); the official one is 0.5 GiB, so expect less. A new runner image version briefly needs space for a second copy of it while it replaces the old one. The jobs' own images and builds
 need space too (an estimate: 20 GiB per runner instance, `--instances`), so add that to the 60 GiB.
 
-Both are published with every build of `main` and the weekly rebuild: see the [releases](https://github.com/cthtrifork/github-runner-bootc/releases)
+Both are published with every build of `main` and the weekly rebuild: see the [releases](https://github.com/casperthygesen/github-runner-bootc/releases)
 for the tags and the changes, and the [architecture](docs/architecture.md) for how it fits together.
 
 ## Why
@@ -65,7 +65,7 @@ Step by step, from the ISO to the first job: the [install guide](docs/install.md
    Download [`github-runner-bootc-latest.iso`](https://shared-files.portableinfo.cloud/github-runner-bootc-latest.iso) (default image) or
    [`github-runner-offline-bootc-latest.iso`](https://shared-files.portableinfo.cloud/github-runner-offline-bootc-latest.iso) (offline image),
    write it to a USB stick and boot it. Verify the download first (it needs the [GitHub CLI](https://cli.github.com/), logged in):
-   `gh attestation verify github-runner-bootc-latest.iso -R cthtrifork/github-runner-bootc`; the [install guide](docs/install.md#2-verify)
+   `gh attestation verify github-runner-bootc-latest.iso -R casperthygesen/github-runner-bootc`; the [install guide](docs/install.md#2-verify)
    has the details. To build a disk yourself, see [Build a disk image yourself](#build-a-disk-image-yourself).
 2. **Seed the GitHub App** (Administration: read and write; the key never goes into the image):
 
@@ -90,11 +90,11 @@ Both images are public, so you can build the disk instead of downloading one. Yo
 
    ```sh
    truncate -s 80G disk.raw
-   sudo podman pull ghcr.io/cthtrifork/github-runner-bootc:latest
+   sudo podman pull ghcr.io/casperthygesen/github-runner-bootc:latest
    sudo podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t \
      -v /dev:/dev -v /run/udev:/run/udev:ro -v /var/lib/containers:/var/lib/containers \
      -v "$PWD:/output" -v "$PWD/authorized_keys:/authorized_keys:ro" \
-     ghcr.io/cthtrifork/github-runner-bootc:latest \
+     ghcr.io/casperthygesen/github-runner-bootc:latest \
      bootc install to-disk --via-loopback --generic-image --filesystem xfs \
        --root-ssh-authorized-keys /authorized_keys /output/disk.raw
    ```
@@ -162,4 +162,4 @@ Because a job is root on the host, anything on the host is in reach of a job, so
 - [Architecture](docs/architecture.md): how the host, the runner and GitHub fit together.
 - [Testing](docs/testing.md): the checks on every PR and the opt-in labels (`e2e`, `e2e-live`, `disk`, `iso`).
 - PR titles follow [Conventional Commits](https://www.conventionalcommits.org/). Every merge of an image change to `main` publishes a
-  [release](https://github.com/cthtrifork/github-runner-bootc/releases).
+  [release](https://github.com/casperthygesen/github-runner-bootc/releases).

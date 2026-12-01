@@ -30,7 +30,7 @@ test -r /etc/profile.d/github-runner-hint.sh
 echo "--- signature policy ---"
 # our OS images must be signed by the key in the image; everything else is accepted
 for img in github-runner-bootc offline-github-runner-bootc; do
-    jq -e --arg i "ghcr.io/cthtrifork/$img" '.transports.docker[$i][0] | .type == "sigstoreSigned" and .keyPath == "/usr/share/github-runner/cosign.pub" and .signedIdentity.type == "matchRepository"' /etc/containers/policy.json >/dev/null \
+    jq -e --arg i "ghcr.io/casperthygesen/$img" '.transports.docker[$i][0] | .type == "sigstoreSigned" and .keyPath == "/usr/share/github-runner/cosign.pub" and .signedIdentity.type == "matchRepository"' /etc/containers/policy.json >/dev/null \
         || { echo "no signature requirement for $img in /etc/containers/policy.json"; exit 1; }
 done
 grep -q 'BEGIN PUBLIC KEY' /usr/share/github-runner/cosign.pub

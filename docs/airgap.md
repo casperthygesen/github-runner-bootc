@@ -7,7 +7,7 @@ ever baked into the image: you put them on the host.
 
 | What | Why |
 |---|---|
-| `ghcr.io/cthtrifork/github-runner-bootc` or `ghcr.io/cthtrifork/offline-github-runner-bootc` (the tags you use) | the OS image, for `bootc upgrade` |
+| `ghcr.io/casperthygesen/github-runner-bootc` or `ghcr.io/casperthygesen/offline-github-runner-bootc` (the tags you use) | the OS image, for `bootc upgrade` |
 | the **signatures** of those images: the tag `sha256-<digest>.sig` next to each image tag's digest | the host refuses an unsigned image of ours (see [signing](signing.md)); an image mirrored without its signature is refused |
 | `ghcr.io/actions/actions-runner` (the tag in `github-runner.containerfile`) | the runner image, only for the default image variant (the offline image has it inside) |
 | a Fedora repository (see below) | only if a host runs `dnf`, or you build the ISO yourself |
@@ -15,21 +15,21 @@ ever baked into the image: you put them on the host.
 Copy an image and its signature with `skopeo`, for example (use `--all` for a multi-arch image, `--preserve-digests` so the digest stays the same):
 
 ```sh
-skopeo copy --preserve-digests docker://ghcr.io/cthtrifork/github-runner-bootc:latest docker://registry.example.com/mirror/github-runner-bootc:latest
-skopeo copy docker://ghcr.io/cthtrifork/github-runner-bootc:sha256-<digest>.sig docker://registry.example.com/mirror/github-runner-bootc:sha256-<digest>.sig
+skopeo copy --preserve-digests docker://ghcr.io/casperthygesen/github-runner-bootc:latest docker://registry.example.com/mirror/github-runner-bootc:latest
+skopeo copy docker://ghcr.io/casperthygesen/github-runner-bootc:sha256-<digest>.sig docker://registry.example.com/mirror/github-runner-bootc:sha256-<digest>.sig
 ```
 
 ## Point the host at the mirror
 
-Remap the registry with a drop-in. The host still names the image `ghcr.io/cthtrifork/...`, so the signature policy keeps
+Remap the registry with a drop-in. The host still names the image `ghcr.io/casperthygesen/...`, so the signature policy keeps
 applying to it; only the place it is pulled from changes
 ([containers-registries.conf](https://github.com/containers/image/blob/main/docs/containers-registries.conf.5.md#remapping-and-mirroring-registries)):
 
 ```toml
 # /etc/containers/registries.conf.d/50-mirror.conf
 [[registry]]
-prefix = "ghcr.io/cthtrifork"
-location = "ghcr.io/cthtrifork"
+prefix = "ghcr.io/casperthygesen"
+location = "ghcr.io/casperthygesen"
 [[registry.mirror]]
 location = "registry.example.com/mirror"
 ```
