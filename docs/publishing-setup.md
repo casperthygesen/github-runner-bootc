@@ -1,6 +1,6 @@
 # One-time setup for publishing and file uploads
 
-These GitHub settings cannot be set from the code. `cthtrifork` is a personal account: no runner groups, the repository is the boundary.
+These GitHub settings cannot be set from the code. `casperthygesen` is a personal account: no runner groups, the repository is the boundary.
 
 ## 1. Check the runner scale set
 
@@ -57,6 +57,6 @@ The key is on every runner VM (`github-runner-seed-app`) and in the cluster Secr
 ## 6. Verify a release
 
 ```bash
-gh attestation verify oci://ghcr.io/cthtrifork/github-runner-bootc@<digest> -R cthtrifork/github-runner-bootc \
-  --signer-workflow cthtrifork/github-runner-bootc/.github/workflows/build.yaml --source-ref refs/heads/main
+gh attestation verify oci://ghcr.io/casperthygesen/github-runner-bootc@<digest> -R casperthygesen/github-runner-bootc \
+  --signer-workflow casperthygesen/github-runner-bootc/.github/workflows/build.yaml --source-ref refs/heads/main
 ```

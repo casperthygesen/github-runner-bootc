@@ -1,6 +1,6 @@
 [Unit]
 Description=GitHub Actions runner %i (ephemeral, one job per container)
-Documentation=https://github.com/cthtrifork/github-runner-bootc
+Documentation=https://github.com/casperthygesen/github-runner-bootc
 Wants=network-online.target
 After=network-online.target
 Requires=github-runner-image-load.service
