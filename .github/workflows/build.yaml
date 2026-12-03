@@ -32,7 +32,7 @@ env:
   TIER: ${{ (github.event_name == 'workflow_dispatch' && inputs.tier) || (contains(github.event.pull_request.labels.*.name, 'e2e-live') && 'e2e-live') || (contains(github.event.pull_request.labels.*.name, 'e2e') && 'e2e') || 'none' }}
   # images are pushed from main (a merge, the weekly run, a manual run); a PR image only when a label asks for it, never from a fork
   PUSH: ${{ github.ref == 'refs/heads/main' || (github.event.pull_request.head.repo.fork != true && (contains(github.event.pull_request.labels.*.name, 'push') || contains(github.event.pull_request.labels.*.name, 'e2e') || contains(github.event.pull_request.labels.*.name, 'e2e-live'))) }}
-  TRIVY_VERSION: v0.76.2 # renovate: datasource=github-releases depName=aquasecurity/trivy
+  TRIVY_VERSION: v0.77.0 # renovate: datasource=github-releases depName=aquasecurity/trivy
   # The DB comes from the cache that trivy-cache.yaml refreshes daily.
   TRIVY_SKIP_DB_UPDATE: "true"
   # no update check or telemetry calls from the scans
