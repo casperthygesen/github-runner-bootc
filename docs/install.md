@@ -126,9 +126,10 @@ spec:
 
 ## Seed from cloud-init
 
-A VM has no keyboard or USB stick, so the image carries `cloud-init` with the `NoCloud` data source only (KubeVirt
-`cloudInitNoCloud`, a disk labelled `cidata`, or a seed directory). A host with no such data (the ISO, bare metal) never starts
-cloud-init and behaves as before; the login hint still shows until the runners are seeded.
+A VM has no keyboard or USB stick, so the image carries `cloud-init` with the `NoCloud` and `ConfigDrive` data sources (KubeVirt
+`cloudInitNoCloud` or `cloudInitConfigDrive`, a disk labelled `cidata` or `config-2`, or a seed directory). A host with no such data
+(the ISO, bare metal) should not start cloud-init and behaves as before (to verify with a seedless boot); the login hint still shows
+until the runners are seeded.
 
 User data that seeds the App, a registry mirror and a private CA (`#cloud-config`):
 
@@ -150,13 +151,15 @@ write_files:
       location = "ghcr.io/actions"
       [[registry.mirror]]
       location = "registry.example.com/mirror/actions"
-  - path: /etc/chrony.d/10-site.conf
-    content: |
-      server ntp.example.com iburst
   - path: /etc/containers/systemd/github-runner@.container.d/10-site.conf
     content: |
       [Container]
       Environment=EXAMPLE=value
+# cloud-init writes the chrony configuration and restarts chronyd; the time sources replace Fedora's defaults
+ntp:
+  ntp_client: chrony
+  servers:
+    - ntp.example.com
 ca_certs:
   trusted:
     - |
@@ -164,14 +167,18 @@ ca_certs:
       ...
       -----END CERTIFICATE-----
 runcmd:
-  - [github-runner-seed-app, --scope, "org:<org>", --app-id, "<Client ID>", --installation-id, "<id>", --instances, "2", /run/github-runner-app.pem]
-  - [rm, -f, /run/github-runner-app.pem]
+  # one shell command: the key is removed only when the seeding succeeded, and a failure fails the module
+  - ["sh", "-ec", "github-runner-seed-app --scope org:<org> --app-id <Client ID> --installation-id <id> --instances 2 /run/github-runner-app.pem && rm -f /run/github-runner-app.pem"]
 ```
 
 - `github-runner-seed-app` can run again: it replaces the files atomically, keeps edited limits and starts only what is not running.
   cloud-init runs `runcmd` once per instance, so it re-seeds only when the instance id changes.
 - `github-runner-image-load.service` starts after cloud-init's `init` stage, where `write_files` and `ca_certs` run, so a mirror in
   user data is in place before the first pull of the runner image. `runcmd` runs later, in the `final` stage.
+- **The key stays in plaintext outside the host's encrypted copy.** `github-runner-seed-app` encrypts the App key on the host, but the
+  user data (the Secret, the seed disk) still holds it, and cloud-init keeps a copy of the user data under `/var/lib/cloud/` (root only).
+  Use a key made for this host so it can be revoked on GitHub, and remove the seed source after the first boot. Check
+  `/var/lib/cloud/instances/*/` for files that hold the user data and delete them once the runners are seeded.
 - KubeVirt: put the user data in a Secret and reference it from the VM, as in
   `cloudInitNoCloud: {userDataSecretRef: {name: github-runner-userdata}}`. The key then lives in that Secret: restrict who can read it.
 
