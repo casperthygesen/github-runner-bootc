@@ -121,9 +121,59 @@ spec:
   agent (already enabled in the image).
 - The root filesystem does not grow into a larger volume: size the DataVolume to the disk, and build a larger disk with the
   `disk_size` input.
-- The disk authorizes a throwaway SSH key, so nobody can log in over SSH. Seed the host from the console
-  ([5. Seed the host](#5-seed-the-host)); seeding from cloud-init user data is [#156](https://github.com/casperthygesen/github-runner-bootc/issues/156).
+- The disk authorizes a throwaway SSH key, so nobody can log in over SSH. Seed the host from cloud-init user data ([Seed from cloud-init](#seed-from-cloud-init)) or from the console ([5. Seed the host](#5-seed-the-host)).
 - The package is signed with `cosign.pub` and has a build provenance attestation, like the OS image ([signing.md](signing.md)).
+
+## Seed from cloud-init
+
+A VM has no keyboard or USB stick, so the image carries `cloud-init` with the `NoCloud` data source only (KubeVirt
+`cloudInitNoCloud`, a disk labelled `cidata`, or a seed directory). A host with no such data (the ISO, bare metal) never starts
+cloud-init and behaves as before; the login hint still shows until the runners are seeded.
+
+User data that seeds the App, a registry mirror and a private CA (`#cloud-config`):
+
+```yaml
+#cloud-config
+write_files:
+  # the key goes to /run (a tmpfs) and is removed after the seeding
+  - path: /run/github-runner-app.pem
+    permissions: "0600"
+    content: |
+      -----BEGIN RSA PRIVATE KEY-----
+      ...
+      -----END RSA PRIVATE KEY-----
+  # a mirror for the OS image and the runner image (airgap.md); written before the runner image is pulled
+  - path: /etc/containers/registries.conf.d/50-mirror.conf
+    content: |
+      [[registry]]
+      prefix = "ghcr.io/actions"
+      location = "ghcr.io/actions"
+      [[registry.mirror]]
+      location = "registry.example.com/mirror/actions"
+  - path: /etc/chrony.d/10-site.conf
+    content: |
+      server ntp.example.com iburst
+  - path: /etc/containers/systemd/github-runner@.container.d/10-site.conf
+    content: |
+      [Container]
+      Environment=EXAMPLE=value
+ca_certs:
+  trusted:
+    - |
+      -----BEGIN CERTIFICATE-----
+      ...
+      -----END CERTIFICATE-----
+runcmd:
+  - [github-runner-seed-app, --scope, "org:<org>", --app-id, "<Client ID>", --installation-id, "<id>", --instances, "2", /run/github-runner-app.pem]
+  - [rm, -f, /run/github-runner-app.pem]
+```
+
+- `github-runner-seed-app` can run again: it replaces the files atomically, keeps edited limits and starts only what is not running.
+  cloud-init runs `runcmd` once per instance, so it re-seeds only when the instance id changes.
+- `github-runner-image-load.service` starts after cloud-init's `init` stage, where `write_files` and `ca_certs` run, so a mirror in
+  user data is in place before the first pull of the runner image. `runcmd` runs later, in the `final` stage.
+- KubeVirt: put the user data in a Secret and reference it from the VM, as in
+  `cloudInitNoCloud: {userDataSecretRef: {name: github-runner-userdata}}`. The key then lives in that Secret: restrict who can read it.
 
 ## Next
 
