@@ -1,0 +1,115 @@
+name: Publish containerDisk
+
+# Installs the default image (it pulls the runner image on the first boot) to a disk and publishes it as a KubeVirt containerDisk
+# (ghcr.io/<repo>/containerdisk). CDI imports it once into a PVC (DataVolume source `registry`, docs/install.md, "KubeVirt");
+# after that the VM updates itself with `bootc upgrade`, so a rebuild only matters for a new VM. The weekly run keeps `latest` current.
+on:
+  schedule:
+    - cron: "47 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to install (latest, latest-<runner version>-<date>-<n>)"
+        required: true
+        default: latest
+        type: string
+      disk_size:
+        description: "Virtual size of the disk; the DataVolume of the VM has to be at least this large"
+        required: false
+        default: 80G
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  DISK_IMAGE: ghcr.io/${{ github.repository }}/containerdisk
+
+jobs:
+  publish:
+    name: Build and push the containerDisk
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: publish # the cosign key
+    permissions:
+      contents: read
+      packages: write # push the containerDisk
+      id-token: write # sign the provenance attestation (OIDC)
+      attestations: write # store it
+    env:
+      TAG: ${{ inputs.tag || 'latest' }}
+      DISK_SIZE: ${{ inputs.disk_size || '80G' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the inputs
+        run: | #sh
+          set -euo pipefail
+          [[ "$TAG" =~ ^[A-Za-z0-9_.-]+$ && "$DISK_SIZE" =~ ^[0-9]+G$ ]] || { echo "::error::bad tag or disk_size"; exit 1; }
+          # the disk has no password login; SSH is by the keys seeded later (docs/install.md), so a throwaway key is enough here
+          ssh-keygen -q -t ed25519 -N "" -f "$RUNNER_TEMP/throwaway"
+          cp "$RUNNER_TEMP/throwaway.pub" authorized_keys
+
+      - name: Install to a raw disk
+        id: disk
+        uses: ./.github/actions/install-disk
+        with:
+          image: ${{ env.IMAGE }}:${{ env.TAG }}
+          authorized_keys_file: authorized_keys
+          disk_size: ${{ env.DISK_SIZE }}
+          token: ${{ github.token }}
+
+      # the containerDisk format: the disk at /disk/, owned by the qemu user (107); qcow2 keeps it small (the raw disk is sparse)
+      - name: Build and push the containerDisk
+        id: push
+        env:
+          DISK_PATH: ${{ steps.disk.outputs.path }}
+          GH_TOKEN: ${{ github.token }}
+        run: | #sh
+          set -euo pipefail
+          sudo apt-get install -y -q qemu-utils
+          ctx="$(mktemp -d)"
+          sudo qemu-img convert -O qcow2 "$DISK_PATH" "$ctx/disk.qcow2"
+          sudo chown "$(id -u):$(id -g)" "$ctx/disk.qcow2"
+          printf 'FROM scratch\nADD --chown=107:107 disk.qcow2 /disk/disk.qcow2\n' > "$ctx/Containerfile"
+          printf '%s' "$GH_TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          dated="$TAG-$(date -u +%Y%m%d)"
+          podman build -t "$DISK_IMAGE:$TAG" -t "$DISK_IMAGE:$dated" "$ctx"
+          podman push --digestfile "$RUNNER_TEMP/digest" "$DISK_IMAGE:$TAG"
+          podman push "$DISK_IMAGE:$dated"
+          echo "digest=$(cat "$RUNNER_TEMP/digest")" >> "$GITHUB_OUTPUT"
+          echo "Published \`$DISK_IMAGE:$TAG\` and \`$dated\` (\`$(cat "$RUNNER_TEMP/digest")\`), virtual size $DISK_SIZE" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6 # keep legacy signature format, as build.yaml
+
+      - name: Sign the containerDisk
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: | #sh
+          set -euo pipefail
+          [[ -n "$COSIGN_PRIVATE_KEY" ]] || { echo "::error::COSIGN_PRIVATE_KEY is not set in the environment publish"; exit 1; }
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY \
+            --tlog-upload=false \
+            --new-bundle-format=false \
+            --use-signing-config=false \
+            --registry-referrers-mode=legacy \
+            "$DISK_IMAGE@$DIGEST"
+
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.DISK_IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
