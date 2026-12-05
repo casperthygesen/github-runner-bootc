@@ -96,6 +96,35 @@ jobs:
 Run it from the **Actions** tab. Every job runs in a fresh container; the runner is GitHub's official runner image, with
 passwordless `sudo` and a Docker daemon, and without podman, buildah or other tools: a job installs what it needs.
 
+## KubeVirt
+
+`ghcr.io/casperthygesen/github-runner-bootc/containerdisk` is the default image installed to a disk, as a KubeVirt containerDisk
+(`publish-containerdisk.yaml`: a weekly run for `latest`, and a manual run for another tag or disk size). CDI imports it once;
+after that the VM updates itself with `bootc upgrade`.
+
+```yaml
+apiVersion: cdi.kubevirt.io/v1beta1
+kind: DataVolume
+metadata:
+  name: github-runner
+spec:
+  source:
+    registry:
+      url: docker://ghcr.io/casperthygesen/github-runner-bootc/containerdisk:latest
+  storage:
+    resources:
+      requests:
+        storage: 80Gi # at least the virtual size of the disk (the `disk_size` input, 80G by default)
+```
+
+- The VM needs UEFI firmware with Secure Boot off (the image is not signed for it), a `virtio` disk and NIC, and the QEMU guest
+  agent (already enabled in the image).
+- The root filesystem does not grow into a larger volume: size the DataVolume to the disk, and build a larger disk with the
+  `disk_size` input.
+- The disk authorizes a throwaway SSH key, so nobody can log in over SSH. Seed the host from the console
+  ([5. Seed the host](#5-seed-the-host)); seeding from cloud-init user data is [#156](https://github.com/casperthygesen/github-runner-bootc/issues/156).
+- The package is signed with `cosign.pub` and has a build provenance attestation, like the OS image ([signing.md](signing.md)).
+
 ## Next
 
 - A job is **root on the host**: read [Security](../README.md#security) before attaching the host to a repository, and use a
