@@ -21,7 +21,9 @@ runs:
   steps:
     - name: Install QEMU
       shell: bash
-      run: sudo apt-get install -y --no-install-recommends -qq qemu-system-x86 ovmf socat
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y --no-install-recommends -qq qemu-system-x86 ovmf socat
 
     - name: Boot
       shell: bash
