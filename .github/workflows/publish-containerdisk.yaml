@@ -3,6 +3,8 @@ name: Publish containerDisk
 # Installs the default image (it pulls the runner image on the first boot) to a disk and publishes it as a KubeVirt containerDisk
 # (ghcr.io/<repo>/containerdisk). CDI imports it once into a PVC (DataVolume source `registry`, docs/install.md, "KubeVirt");
 # after that the VM updates itself with `bootc upgrade`, so a rebuild only matters for a new VM. The weekly run keeps `latest` current.
+# A pull request that changes this workflow or the install-disk action builds and checks the disk and the containerDisk, and pushes,
+# signs and attests nothing.
 on:
   schedule:
     - cron: "47 4 * * 0"
@@ -18,12 +20,17 @@ on:
         required: false
         default: 80G
         type: string
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-containerdisk.yaml
+      - .github/actions/install-disk/**
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
@@ -31,19 +38,22 @@ env:
 
 jobs:
   publish:
-    name: Build and push the containerDisk
-    if: ${{ github.ref == 'refs/heads/main' }}
+    name: ${{ github.event_name == 'pull_request' && 'Build the containerDisk (dry run)' || 'Build and push the containerDisk' }}
+    # a fork has no packages token; other branches than main never publish
+    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork != true) || github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    environment: publish # the cosign key
+    # the cosign key is in the environment publish (main only); a pull request has none
+    environment: ${{ github.event_name == 'pull_request' && 'publish-pr' || 'publish' }}
     permissions:
       contents: read
-      packages: write # push the containerDisk
+      packages: write # push the containerDisk (not from a pull request)
       id-token: write # sign the provenance attestation (OIDC)
       attestations: write # store it
     env:
       TAG: ${{ inputs.tag || 'latest' }}
       DISK_SIZE: ${{ inputs.disk_size || '80G' }}
+      PUSH: ${{ github.event_name != 'pull_request' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,34 +76,66 @@ jobs:
           disk_size: ${{ env.DISK_SIZE }}
           token: ${{ github.token }}
 
-      # the containerDisk format: the disk at /disk/, owned by the qemu user (107); qcow2 keeps it small (the raw disk is sparse)
-      - name: Build and push the containerDisk
-        id: push
+      # qcow2 keeps the disk small (the raw disk is sparse); the check proves the format and the virtual size the DataVolume has to match
+      - name: Convert to qcow2
         env:
           DISK_PATH: ${{ steps.disk.outputs.path }}
-          GH_TOKEN: ${{ github.token }}
         run: | #sh
           set -euo pipefail
           sudo apt-get update -q
           sudo apt-get install -y -q qemu-utils
-          ctx="$(mktemp -d)"
-          sudo qemu-img convert -O qcow2 "$DISK_PATH" "$ctx/disk.qcow2"
-          sudo chown "$(id -u):$(id -g)" "$ctx/disk.qcow2"
+          sudo qemu-img convert -O qcow2 "$DISK_PATH" "$RUNNER_TEMP/disk.qcow2"
+          sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/disk.qcow2"
+          rm -f "$DISK_PATH"
+          info="$(qemu-img info --output=json "$RUNNER_TEMP/disk.qcow2")"
+          echo "$info"
+          [[ "$(jq -r .format <<< "$info")" == qcow2 ]]
+          [[ "$(jq -r '."virtual-size"' <<< "$info")" == "$(numfmt --from=iec "$DISK_SIZE")" ]]
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: ${{ env.PUSH == 'true' }}
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # the containerDisk format: the disk at /disk/, owned by the qemu user (107). The check reads the image back before anything is pushed.
+      - name: Build the containerDisk
+        run: | #sh
+          set -euo pipefail
+          ctx="$RUNNER_TEMP/containerdisk"
+          mkdir "$ctx"
+          mv "$RUNNER_TEMP/disk.qcow2" "$ctx/disk.qcow2"
           printf 'FROM scratch\nADD --chown=107:107 disk.qcow2 /disk/disk.qcow2\n' > "$ctx/Containerfile"
-          printf '%s' "$GH_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           dated="$TAG-$(date -u +%Y%m%d)"
-          sudo podman build -t "$DISK_IMAGE:$TAG" -t "$DISK_IMAGE:$dated" "$ctx"
-          sudo podman push --digestfile "$RUNNER_TEMP/digest" "$DISK_IMAGE:$TAG"
-          sudo podman push "$DISK_IMAGE:$dated"
-          echo "digest=$(sudo cat "$RUNNER_TEMP/digest")" >> "$GITHUB_OUTPUT"
-          echo "Published \`$DISK_IMAGE:$TAG\` and \`$dated\` (\`$(sudo cat "$RUNNER_TEMP/digest")\`), virtual size $DISK_SIZE" >> "$GITHUB_STEP_SUMMARY"
+          docker build -f "$ctx/Containerfile" -t "$DISK_IMAGE:$TAG" -t "$DISK_IMAGE:$dated" "$ctx"
+          cid="$(docker create "$DISK_IMAGE:$TAG" /disk/disk.qcow2)"
+          docker export "$cid" | tar -tvf - disk/disk.qcow2 | tee "$RUNNER_TEMP/layout.txt"
+          docker rm "$cid" > /dev/null
+          grep -q ' 107/107 ' "$RUNNER_TEMP/layout.txt"
+          echo "Built \`$DISK_IMAGE:$TAG\` and \`$dated\` (\`$(docker image inspect --format '{{.Size}}' "$DISK_IMAGE:$TAG" | numfmt --to=iec)\`, virtual size $DISK_SIZE), disk owned by 107" >> "$GITHUB_STEP_SUMMARY"
+          echo "dated=$dated" >> "$GITHUB_ENV"
+
+      - name: Push the containerDisk
+        id: push
+        if: ${{ env.PUSH == 'true' }}
+        run: | #sh
+          set -euo pipefail
+          docker push "$DISK_IMAGE:$TAG"
+          docker push "$DISK_IMAGE:$dated"
+          digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$DISK_IMAGE:$TAG" | sed -n "s|^$DISK_IMAGE@||p" | head -1)"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Pushed \`$DISK_IMAGE@$digest\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install cosign
+        if: ${{ env.PUSH == 'true' }}
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.6 # keep legacy signature format, as build.yaml
 
       - name: Sign the containerDisk
+        if: ${{ env.PUSH == 'true' }}
         env:
           COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
@@ -109,6 +151,7 @@ jobs:
             "$DISK_IMAGE@$DIGEST"
 
       - name: Attest build provenance
+        if: ${{ env.PUSH == 'true' }}
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.DISK_IMAGE }}
