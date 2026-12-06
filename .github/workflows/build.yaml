@@ -501,6 +501,11 @@ jobs:
       - name: System tests
         run: tests/vm-ssh.sh bash -s < tests/system-test.sh
 
+      - name: The serial log shows the boot
+        run: |
+          for _ in $(seq 1 20); do grep -q 'login:' out/serial.log && exit 0; sleep 3; done
+          echo "::error::no login prompt in the serial log"; tail -n 40 out/serial.log; exit 1
+
       - name: Save the journal and stop the VM
         if: ${{ always() }}
         run: tests/vm-stop.sh first
