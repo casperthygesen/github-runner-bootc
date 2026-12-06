@@ -74,6 +74,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: | #sh
           set -euo pipefail
+          sudo apt-get update -q
           sudo apt-get install -y -q qemu-utils
           ctx="$(mktemp -d)"
           sudo qemu-img convert -O qcow2 "$DISK_PATH" "$ctx/disk.qcow2"
