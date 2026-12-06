@@ -36,6 +36,7 @@ check was added have no attestation.
 ### Logging in
 
 - **Console:** on bare metal, the keyboard and screen, or the machine's remote console (IPMI/BMC, or the hypervisor's console for a VM).
+- **Serial console:** the kernel logs to the first serial port as well as the screen (`console=ttyS0,115200n8`), so a VM's serial log (for KubeVirt `logSerialConsole`, or `virtctl console`) shows the boot, cloud-init and its seeding output.
 - **SSH:** `sshd` is enabled: `ssh <account>@<host>`. A disk written with `bootc install ... --root-ssh-authorized-keys` (see [Build a disk image yourself](../README.md#build-a-disk-image-yourself))
   also lets `root` in with that key.
 - **sudo:** the installer's administrator account is in the `wheel` group, which can use `sudo`.
