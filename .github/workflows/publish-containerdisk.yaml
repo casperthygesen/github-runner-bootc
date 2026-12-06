@@ -80,13 +80,13 @@ jobs:
           sudo qemu-img convert -O qcow2 "$DISK_PATH" "$ctx/disk.qcow2"
           sudo chown "$(id -u):$(id -g)" "$ctx/disk.qcow2"
           printf 'FROM scratch\nADD --chown=107:107 disk.qcow2 /disk/disk.qcow2\n' > "$ctx/Containerfile"
-          printf '%s' "$GH_TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$GH_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           dated="$TAG-$(date -u +%Y%m%d)"
-          podman build -t "$DISK_IMAGE:$TAG" -t "$DISK_IMAGE:$dated" "$ctx"
-          podman push --digestfile "$RUNNER_TEMP/digest" "$DISK_IMAGE:$TAG"
-          podman push "$DISK_IMAGE:$dated"
-          echo "digest=$(cat "$RUNNER_TEMP/digest")" >> "$GITHUB_OUTPUT"
-          echo "Published \`$DISK_IMAGE:$TAG\` and \`$dated\` (\`$(cat "$RUNNER_TEMP/digest")\`), virtual size $DISK_SIZE" >> "$GITHUB_STEP_SUMMARY"
+          sudo podman build -t "$DISK_IMAGE:$TAG" -t "$DISK_IMAGE:$dated" "$ctx"
+          sudo podman push --digestfile "$RUNNER_TEMP/digest" "$DISK_IMAGE:$TAG"
+          sudo podman push "$DISK_IMAGE:$dated"
+          echo "digest=$(sudo cat "$RUNNER_TEMP/digest")" >> "$GITHUB_OUTPUT"
+          echo "Published \`$DISK_IMAGE:$TAG\` and \`$dated\` (\`$(sudo cat "$RUNNER_TEMP/digest")\`), virtual size $DISK_SIZE" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
