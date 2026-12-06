@@ -503,8 +503,9 @@ jobs:
 
       - name: The serial log shows the boot
         run: |
-          for _ in $(seq 1 20); do grep -q 'login:' out/serial.log && exit 0; sleep 3; done
-          echo "::error::no login prompt in the serial log"; tail -n 40 out/serial.log; exit 1
+          # QEMU runs under sudo, so the log belongs to root
+          for _ in $(seq 1 20); do sudo grep -q 'login:' out/serial.log && exit 0; sleep 3; done
+          echo "::error::no login prompt in the serial log"; sudo tail -n 40 out/serial.log; exit 1
 
       - name: Save the journal and stop the VM
         if: ${{ always() }}
