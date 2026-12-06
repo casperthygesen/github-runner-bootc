@@ -24,6 +24,9 @@ if systemctl is-active --quiet 'github-runner@1.service'; then
     exit 1
 fi
 
+echo "--- serial console ---"
+grep -qw 'console=ttyS0,115200n8' /proc/cmdline || { echo "the kernel is not logging to the serial port: $(cat /proc/cmdline)"; exit 1; }
+
 echo "--- first-login hint ---"
 test -r /etc/profile.d/github-runner-hint.sh
 
