@@ -59,7 +59,7 @@ podman image exists "$ref" || {
 
 echo "--- the generated unit never pulls ---"
 unit="$(systemctl cat 'github-runner@1.service')"
-grep -q -- '--pull=never\|--pull never' <<<"$unit" || { echo "generated unit does not pass --pull=never"; echo "$unit"; exit 1; }
+grep -qE -- "--pull[= ]never" <<<"$unit" || { echo "generated unit does not pass --pull=never"; echo "$unit"; exit 1; }
 
 echo "--- the container starts from the local storage with the registry unreachable ---"
 # no JIT config: it must fail on that, not on a pull
@@ -75,19 +75,21 @@ profile=/usr/share/github-runner/profiles/unprivileged.conf
 dropin_dir=/etc/containers/systemd/github-runner@.container.d
 test -r "$profile"
 # the privileged unit is the default
-grep -q -- '--privileged' <<<"$(systemctl cat 'github-runner@1.service')" || { echo "the default unit is not privileged"; exit 1; }
-install -D -m 0644 "$profile" "$dropin_dir/30-profile.conf"
+grep -q -- '--privileged' <<<"$(systemctl show -p ExecStart --value 'github-runner@1.service')" || { echo "the default unit is not privileged"; exit 1; }
+install -D -m 0644 "$profile" "$dropin_dir/05-profile.conf"
 systemctl daemon-reload
-unit="$(systemctl cat 'github-runner@1.service')"
+# judge the effective ExecStart: `systemctl cat` also shows the generated [X-Container] section, which keeps the original values
+exec_start="$(systemctl show -p ExecStart --value 'github-runner@1.service')"
 # the drop-in replaces the lists of the unit instead of adding to them
 for gone in '--privileged' '/host-dev' '/run/udev'; do
-    if grep -q -- "$gone" <<<"$unit"; then
-        echo "the unprivileged unit still has $gone"; echo "$unit"; exit 1
+    if grep -q -- "$gone" <<<"$exec_start"; then
+        echo "the unprivileged unit still has $gone"; echo "$exec_start"; exit 1
     fi
 done
-for kept in 'GITHUB_RUNNER_PROFILE=unprivileged' '--pids-limit=8192' '--pull=never' '/home/runner/_work:Z'; do
-    grep -q -- "$kept" <<<"$unit" || { echo "the unprivileged unit lacks $kept"; echo "$unit"; exit 1; }
+for kept in 'GITHUB_RUNNER_PROFILE=unprivileged' '--pids-limit=8192' '/home/runner/_work:Z'; do
+    grep -q -- "$kept" <<<"$exec_start" || { echo "the unprivileged unit lacks $kept"; echo "$exec_start"; exit 1; }
 done
+grep -qE -- '--pull[= ]never' <<<"$exec_start" || { echo "the unprivileged unit pulls"; echo "$exec_start"; exit 1; }
 # ExecStartPost is a plain systemd list: judge the effective value, not the text of the generated file
 post="$(systemctl show -p ExecStartPost --value 'github-runner@1.service')"
 ! grep -q docker-nat <<<"$post" || { echo "docker-nat still runs after the container starts: $post"; exit 1; }
@@ -101,9 +103,9 @@ echo "$out"
 grep -qx writable <<<"$out" || { echo "the work volume is not writable without privileges"; exit 1; }
 ! grep -q loop-control-visible <<<"$out" || { echo "the container sees host devices"; exit 1; }
 ! grep -q 'CapEff:.*1ffffffffff' <<<"$out" || { echo "the container has every capability"; exit 1; }
-rm -rf /var/lib/github-runner/profile-test "$dropin_dir/30-profile.conf"
+rm -rf /var/lib/github-runner/profile-test "$dropin_dir/05-profile.conf"
 systemctl daemon-reload
-grep -q -- '--privileged' <<<"$(systemctl cat 'github-runner@1.service')" || { echo "removing the profile did not restore the privileged unit"; exit 1; }
+grep -q -- '--privileged' <<<"$(systemctl show -p ExecStart --value 'github-runner@1.service')" || { echo "removing the profile did not restore the privileged unit"; exit 1; }
 
 echo "--- disk usage (MiB) ---"
 df -BM --output=target,used,avail / /var | cat
