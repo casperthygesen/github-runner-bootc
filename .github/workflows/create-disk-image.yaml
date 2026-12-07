@@ -106,13 +106,13 @@ jobs:
 
   # Only this job holds the fileserver token (FILESERVER_TOKEN is in the environment of the runner pod, never a repository
   # secret), and it runs nothing but curl on the file the job above built. It is limited to a manual run on main and to
-  # the protected environment `file-upload`. The runner is the talos-gitops scale set `arc-files-bootc`: the upload API
+  # the protected environment `file-upload`. The runner is the talos-gitops scale set `arc-github-runner-bootc-upload`: the upload API
   # is cluster-internal. The file is served from the public download host (Cloudflare R2).
   upload:
     name: Upload to the file server
     needs: disk
     if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
-    runs-on: arc-files-bootc
+    runs-on: arc-github-runner-bootc-upload
     timeout-minutes: 60
     environment: file-upload
     permissions: {}

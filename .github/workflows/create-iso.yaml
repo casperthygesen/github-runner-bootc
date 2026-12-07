@@ -1,7 +1,7 @@
 name: Create ISO
 
 # Builds an installer ISO of a published image with bootc-image-builder. A manual run on main and the release in
-# build.yaml (which calls this workflow) build it on the cluster runner `arc-iso-bootc` (talos-gitops) and upload it from
+# build.yaml (which calls this workflow) build it on the cluster runner `arc-github-runner-bootc-iso` (talos-gitops) and upload it from
 # there to the file server (public downloads from Cloudflare R2), so the 5 GiB ISO is never downloaded. The file server only
 # ever holds `github-runner-bootc-latest.iso` and `github-runner-offline-bootc-latest.iso`: each release replaces its own (atomically),
 # and a failed build never touches it. The `iso` PR label instead builds an ISO with an unattended kickstart on a GitHub runner,
@@ -115,13 +115,13 @@ jobs:
         if: ${{ always() && github.event_name == 'pull_request' }}
         run: tests/vm-stop.sh iso && tail -n 100 out/journal/iso.log
 
-  # Runs on the cluster runner `arc-iso-bootc` of talos-gitops: privileged, with the file server token in its environment
+  # Runs on the cluster runner `arc-github-runner-bootc-iso` of talos-gitops: privileged, with the file server token in its environment
   # (FILESERVER_TOKEN, never a repository secret). Only a manual run on main or a release reaches it, and the protected
   # environment `file-upload` limits it to main. The ISO is built from the published image and uploaded from the same pod.
   publish:
     name: Build and upload the ISO
     if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
-    runs-on: arc-iso-bootc
+    runs-on: arc-github-runner-bootc-iso
     timeout-minutes: 90
     environment: file-upload
     permissions:
