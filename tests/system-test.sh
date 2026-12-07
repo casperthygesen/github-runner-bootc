@@ -7,7 +7,7 @@ echo "== System testing (github-runner-bootc) =="
 id
 
 echo "--- tools ---"
-for c in podman skopeo xfs_quota nft nsenter jq curl openssl bootc github-runner-seed-app github-runner-encrypt-key systemd-creds; do
+for c in podman skopeo xfs_quota nft nsenter jq curl openssl bootc github-runner-seed-app github-runner-encrypt-key systemd-creds python3; do
     command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }
 done
 for f in mint-jitconfig prepare-instance update-and-drain prune docker-nat container-entrypoint; do
@@ -106,6 +106,43 @@ grep -qx writable <<<"$out" || { echo "the work volume is not writable without p
 rm -rf /var/lib/github-runner/profile-test "$dropin_dir/05-profile.conf"
 systemctl daemon-reload
 grep -q -- '--privileged' <<<"$(systemctl show -p ExecStart --value 'github-runner@1.service')" || { echo "removing the profile did not restore the privileged unit"; exit 1; }
+
+echo "--- the remote JIT source ---"
+# a fake signer: answers 200 with a JIT config for the right bearer token, else 401
+jt="$(mktemp -d)"
+cat >"$jt/signer.py" <<'PY'
+import http.server, json
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.headers.get("Authorization") != "Bearer test-token":
+            self.send_response(401); self.end_headers(); return
+        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+        self.wfile.write(json.dumps({"encoded_jit_config": "jit-for-" + body["name"]}).encode())
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", 18099), H).serve_forever()
+PY
+python3 "$jt/signer.py" &
+signer=$!
+trap 'kill $signer 2>/dev/null || true; rm -rf "$jt"' EXIT
+mkdir -p "$jt/cfg" "$jt/cred"
+echo 'JIT_URL=http://127.0.0.1:18099/mint' >"$jt/cfg/config"
+echo test-token >"$jt/cred/jit-token"
+for _ in $(seq 20); do curl -s -o /dev/null http://127.0.0.1:18099/ && break; sleep 0.5; done
+GITHUB_RUNNER_DIR="$jt/cfg" CREDENTIALS_DIRECTORY="$jt/cred" /usr/libexec/github-runner/mint-jitconfig 9
+grep -q '^ACTIONS_RUNNER_INPUT_JITCONFIG=jit-for-' /run/github-runner/9.env || { echo "the remote JIT config was not written"; exit 1; }
+[ "$(stat -c %a /run/github-runner/9.env)" = 600 ] || { echo "the JIT env file is not 0600"; exit 1; }
+rm -f /run/github-runner/9.env
+echo wrong >"$jt/cred/jit-token"
+if GITHUB_RUNNER_DIR="$jt/cfg" CREDENTIALS_DIRECTORY="$jt/cred" /usr/libexec/github-runner/mint-jitconfig 9; then
+    echo "a rejected token still produced a runner"; exit 1
+fi
+test ! -e /run/github-runner/9.env
+rm -f "$jt/cred/jit-token"
+if GITHUB_RUNNER_DIR="$jt/cfg" CREDENTIALS_DIRECTORY="$jt/cred" /usr/libexec/github-runner/mint-jitconfig 9; then
+    echo "a missing token still produced a runner"; exit 1
+fi
+kill $signer; rm -rf "$jt"; trap - EXIT
 
 echo "--- disk usage (MiB) ---"
 df -BM --output=target,used,avail / /var | cat

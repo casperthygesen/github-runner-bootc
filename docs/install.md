@@ -77,6 +77,7 @@ Use `--scope org:name` for an organization. The key is read from the file (or st
 | `--runner-group-id N` | the organization runner group (default 1) |
 | `--isolate-jobs` | wipe the image storage and caches before every job (slower; see Security in the README) |
 | `--profile privileged\|unprivileged` | `unprivileged` runs jobs without `--privileged`, host devices and Docker, so a job is not root on the host (default `privileged`; see Security in the README) |
+| `--jit-url URL` | ask this HTTPS service for the JIT config instead of minting it: no App key, App id or installation id on the host; the file or stdin holds the bearer token (see Security in the README) |
 | `--disk-quota-gb N` | cap each instance's disk with an xfs project quota |
 | `--api-url URL` | GitHub Enterprise Server API |
 
