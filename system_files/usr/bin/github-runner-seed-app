@@ -75,7 +75,7 @@ if [[ ! -e "$limits" ]]; then
 fi
 
 # The profile is a drop-in of the unit: unprivileged installs it, privileged (the default) removes it
-profile_dropin=/etc/containers/systemd/github-runner@.container.d/30-profile.conf
+profile_dropin=/etc/containers/systemd/github-runner@.container.d/05-profile.conf
 if [[ "$profile" == unprivileged ]]; then
     install -D -m 0644 /usr/share/github-runner/profiles/unprivileged.conf "$profile_dropin"
     echo "Profile unprivileged: jobs are not root on the host and cannot use docker, podman builds or bootc installs."
