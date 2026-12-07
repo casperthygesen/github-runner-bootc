@@ -76,6 +76,7 @@ Use `--scope org:name` for an organization. The key is read from the file (or st
 | `--labels a,b,c` | runner labels (default `self-hosted,Linux,X64,bootc`) |
 | `--runner-group-id N` | the organization runner group (default 1) |
 | `--isolate-jobs` | wipe the image storage and caches before every job (slower; see Security in the README) |
+| `--profile privileged\|unprivileged` | `unprivileged` runs jobs without `--privileged`, host devices and Docker, so a job is not root on the host (default `privileged`; see Security in the README) |
 | `--disk-quota-gb N` | cap each instance's disk with an xfs project quota |
 | `--api-url URL` | GitHub Enterprise Server API |
 
