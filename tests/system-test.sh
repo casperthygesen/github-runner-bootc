@@ -70,6 +70,41 @@ if grep -qiE 'unable to pull|pinging container registry|no such host|lookup .* o
     exit 1
 fi
 
+echo "--- the unprivileged profile ---"
+profile=/usr/share/github-runner/profiles/unprivileged.conf
+dropin_dir=/etc/containers/systemd/github-runner@.container.d
+test -r "$profile"
+# the privileged unit is the default
+grep -q -- '--privileged' <<<"$(systemctl cat 'github-runner@1.service')" || { echo "the default unit is not privileged"; exit 1; }
+install -D -m 0644 "$profile" "$dropin_dir/30-profile.conf"
+systemctl daemon-reload
+unit="$(systemctl cat 'github-runner@1.service')"
+# the drop-in replaces the lists of the unit instead of adding to them
+for gone in '--privileged' '/host-dev' '/run/udev'; do
+    if grep -q -- "$gone" <<<"$unit"; then
+        echo "the unprivileged unit still has $gone"; echo "$unit"; exit 1
+    fi
+done
+for kept in 'GITHUB_RUNNER_PROFILE=unprivileged' '--pids-limit=8192' '--pull=never' '/home/runner/_work:Z'; do
+    grep -q -- "$kept" <<<"$unit" || { echo "the unprivileged unit lacks $kept"; echo "$unit"; exit 1; }
+done
+# ExecStartPost is a plain systemd list: judge the effective value, not the text of the generated file
+post="$(systemctl show -p ExecStartPost --value 'github-runner@1.service')"
+! grep -q docker-nat <<<"$post" || { echo "docker-nat still runs after the container starts: $post"; exit 1; }
+grep -q 'RESTART_RESET=1' <<<"$post" || { echo "the restart back-off is not reset: $post"; exit 1; }
+# the volumes it keeps are writable for the runner user under SELinux, and the container has no host devices and few capabilities
+mkdir -p /var/lib/github-runner/profile-test/work
+chown 1001:1001 /var/lib/github-runner/profile-test/work
+out="$(podman run --rm --pull=never --user 1001 -v /var/lib/github-runner/profile-test/work:/home/runner/_work:Z "$ref" \
+    bash -c 'touch /home/runner/_work/x && echo writable; test -e /dev/loop-control && echo loop-control-visible; grep CapEff /proc/self/status')"
+echo "$out"
+grep -qx writable <<<"$out" || { echo "the work volume is not writable without privileges"; exit 1; }
+! grep -q loop-control-visible <<<"$out" || { echo "the container sees host devices"; exit 1; }
+! grep -q 'CapEff:.*1ffffffffff' <<<"$out" || { echo "the container has every capability"; exit 1; }
+rm -rf /var/lib/github-runner/profile-test "$dropin_dir/30-profile.conf"
+systemctl daemon-reload
+grep -q -- '--privileged' <<<"$(systemctl cat 'github-runner@1.service')" || { echo "removing the profile did not restore the privileged unit"; exit 1; }
+
 echo "--- disk usage (MiB) ---"
 df -BM --output=target,used,avail / /var | cat
 graphroot="$(podman info --format '{{.Store.GraphRoot}}')"

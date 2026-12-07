@@ -130,12 +130,17 @@ the host**. Use a
 dedicated host and attach it only to private or trusted repositories through a runner group. This repository is public:
 never point its own PR workflows at it.
 
+The `unprivileged` profile (`github-runner-seed-app --profile unprivileged`) runs the container without `--privileged`, without
+the host `/dev` and without dockerd: a job is then not root on the host and cannot read host files such as the App key.
+Use it for jobs that need no Docker, podman builds or `bootc install`, such as copying images with skopeo. It is a systemd
+drop-in plus a config value, so it works the same on any hypervisor or on bare metal.
+
 Because a job is root on the host, anything on the host is in reach of a job, so limit what it can steal and reach:
 
 - **The GitHub App key.** `github-runner-seed-app` stores it encrypted with `systemd-creds` (sealed to the TPM2 when
   the host has one, otherwise to a host key; `/etc/github-runner/private-key.cred`) and the runner units load it as a credential.
   That protects a copy of the disk, a VM snapshot or a backup, **not** a job: the container is privileged, so a job is root and can
-  decrypt it the way the unit does. On a host seeded earlier, run `sudo github-runner-encrypt-key` once. Use one App per host,
+  decrypt it the way the unit does (with the unprivileged profile it cannot). On a host seeded earlier, run `sudo github-runner-encrypt-key` once. Use one App per host,
   installed only on the repositories it serves. Prefer `--scope org:name` with a runner group limited to those
   repositories (it needs only the organization "Self-hosted runners" permission); a repository scope needs
   Administration: read and write, which lets a stolen key change repository settings. Rotate the key if a job
