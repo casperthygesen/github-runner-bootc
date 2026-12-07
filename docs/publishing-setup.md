@@ -6,11 +6,11 @@ These GitHub settings cannot be set from the code. `casperthygesen` is a persona
 
 ```bash
 flux get helmrelease -n arc-runners-system arc-runners-bootc-files arc-runners-bootc-iso
-kubectl -n arc-runners-system get autoscalingrunnerset arc-files-bootc arc-iso-bootc
+kubectl -n arc-runners-system get autoscalingrunnerset arc-github-runner-bootc-upload arc-github-runner-bootc-iso
 ```
 
-Then check that `arc-files-bootc` and `arc-iso-bootc` are listed under **Settings > Actions > Runners**. If not, read the listener log
-(`kubectl -n arc-systems logs -l actions.github.com/scale-set-name=arc-files-bootc`): `401` means a wrong App ID, installation ID or
+Then check that `arc-github-runner-bootc-upload` and `arc-github-runner-bootc-iso` are listed under **Settings > Actions > Runners**. If not, read the listener log
+(`kubectl -n arc-systems logs -l actions.github.com/scale-set-name=arc-github-runner-bootc-upload`): `401` means a wrong App ID, installation ID or
 key in `github-auth-bootc-files`; `404` means the App is not installed on this repository or lacks Administration: read and write.
 
 ## 2. Environments

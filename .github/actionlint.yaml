@@ -1,4 +1,4 @@
 self-hosted-runner:
   labels:
-    - arc-files-bootc
-    - arc-iso-bootc
+    - arc-github-runner-bootc-upload
+    - arc-github-runner-bootc-iso

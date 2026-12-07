@@ -66,9 +66,9 @@ and runs `tests/system-test.sh`. The ISO that is published is the interactive on
   checkout. It runs in the environment `publish` (main, the weekly run) or `publish-pr` (a labelled PR).
 - The environments and repository settings that make this hold are not in the code: see [publishing-setup.md](publishing-setup.md).
 - Disk images: the build job has no secrets. A manual run on `main` passes the file as an artifact to the `upload` job, which runs on
-  the talos-gitops scale set `arc-files-bootc` (environment `file-upload`, branch `main`) and PUTs it, public, to the file server;
+  the talos-gitops scale set `arc-github-runner-bootc-upload` (environment `file-upload`, branch `main`) and PUTs it, public, to the file server;
   Cloudflare R2 serves it. The token is the runner's own `FILESERVER_TOKEN`, not a repository secret.
-- ISOs: built and uploaded on the privileged scale set `arc-iso-bootc` (`runs-on` of the `publish` job in `create-iso.yaml`), so the
+- ISOs: built and uploaded on the privileged scale set `arc-github-runner-bootc-iso` (`runs-on` of the `publish` job in `create-iso.yaml`), so the
   multi-GiB ISO is never downloaded from GitHub. The file server only ever holds `github-runner-bootc-latest.iso` and
   `github-runner-offline-bootc-latest.iso`; a release replaces its own. The builder's osbuild store and RPM metadata are kept on the runner's persistent volume (`/var/cache/bib`, wiped past 25 GiB), so the installer RPMs are downloaded once instead of on every build. Each ISO gets a signed build provenance attestation before it is uploaded (`gh attestation verify <iso> -R casperthygesen/github-runner-bootc`), so a failed attestation also blocks the upload. The Containerfile pins the Fedora repos to `mirrors.dotsrc.org`, the only Fedora host the cluster allows.
 - Image signatures (cosign, key-based) are described in [signing.md](signing.md).
