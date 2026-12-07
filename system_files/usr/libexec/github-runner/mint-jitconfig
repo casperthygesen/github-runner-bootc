@@ -1,11 +1,14 @@
 #!/usr/bin/bash
-# ExecStartPre of github-runner@<instance>: trade the GitHub App key for a single-use JIT runner configuration.
-# Reads /etc/github-runner/{app-id,installation-id,config} and the App key, written by github-runner-seed-app. The key is the
-# credential `app-key` that the unit loaded from private-key.cred (encrypted at rest); a host seeded before that has private-key.pem.
+# ExecStartPre of github-runner@<instance>: get a single-use JIT runner configuration.
+# Local (default): trade the GitHub App key for it. Reads /etc/github-runner/{app-id,installation-id,config} and the App key,
+# written by github-runner-seed-app. The key is the credential `app-key` that the unit loaded from private-key.cred (encrypted at
+# rest); a host seeded before that has private-key.pem.
+# Remote: with JIT_URL in the config the host holds no App key; it asks that service for the configuration, with the credential
+# `jit-token` as the bearer token (POST {"name": ...}, answer {"encoded_jit_config": ...}). The service decides the scope.
 set -euo pipefail
 
 inst="${1:?Usage: $0 <instance>}"
-dir=/etc/github-runner
+dir="${GITHUB_RUNNER_DIR:-/etc/github-runner}"
 drain=/run/github-runner/draining
 
 if [[ -e "$drain" ]]; then
@@ -15,26 +18,22 @@ fi
 
 # shellcheck disable=SC1091
 set -a; . "$dir/config"; set +a
-: "${SCOPE:?SCOPE missing in $dir/config}"
 API_URL="${API_URL:-https://api.github.com}"
 RUNNER_GROUP_ID="${RUNNER_GROUP_ID:-1}"
 LABELS="${LABELS:-self-hosted,Linux,X64,bootc}"
 
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
-key="$dir/private-key.pem"
-if [[ -n "${CREDENTIALS_DIRECTORY:-}" && -r "$CREDENTIALS_DIRECTORY/app-key" ]]; then
-    key="$CREDENTIALS_DIRECTORY/app-key"
-fi
+# the credential goes in on stdin, never in the process list
+mint_remote() {
+    local cred="${CREDENTIALS_DIRECTORY:-}/jit-token"
+    [[ -r "$cred" ]] || { echo "No jit-token credential for JIT_URL $JIT_URL" >&2; return 1; }
+    printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' <"$cred")" | curl -fsS --max-time 30 -X POST \
+        -H @- -H "Content-Type: application/json" \
+        -d "$(jq -cn --arg name "$name" '{name: $name}')" "$JIT_URL" | jq -er .encoded_jit_config
+}
 
-app_id="$(tr -d '[:space:]' <"$dir/app-id")"
-installation_id="$(tr -d '[:space:]' <"$dir/installation-id")"
-now="$(date +%s)"
-header="$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)"
-payload="$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now - 60)) $((now + 540)) "$app_id" | b64url)"
-signature="$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -sign "$key" | b64url)"
-
-gh_api() { # <method> <path> [json body]; the credential goes in on stdin, never in the process list
+gh_api() { # <method> <path> [json body]
     printf 'Authorization: Bearer %s\n' "$AUTH" | curl -fsS --max-time 30 -X "$1" \
         -H @- \
         -H "Accept: application/vnd.github+json" \
@@ -42,28 +41,42 @@ gh_api() { # <method> <path> [json body]; the credential goes in on stdin, never
         ${3:+-d "$3"} "${API_URL}$2"
 }
 
-AUTH="$header.$payload.$signature"
-token="$(gh_api POST "/app/installations/${installation_id}/access_tokens" | jq -er .token)"
-AUTH="$token"
-# the installation token is valid for an hour: revoke it as soon as the JIT config is minted
-trap 'AUTH="$token" gh_api DELETE /installation/token >/dev/null 2>&1 || true' EXIT
+mint_local() {
+    : "${SCOPE:?SCOPE missing in $dir/config}"
+    local key="$dir/private-key.pem" app_id installation_id now header payload signature token path body
+    if [[ -n "${CREDENTIALS_DIRECTORY:-}" && -r "$CREDENTIALS_DIRECTORY/app-key" ]]; then
+        key="$CREDENTIALS_DIRECTORY/app-key"
+    fi
+    app_id="$(tr -d '[:space:]' <"$dir/app-id")"
+    installation_id="$(tr -d '[:space:]' <"$dir/installation-id")"
+    now="$(date +%s)"
+    header="$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)"
+    payload="$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now - 60)) $((now + 540)) "$app_id" | b64url)"
+    signature="$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -sign "$key" | b64url)"
 
-case "$SCOPE" in
-repo:*/*) path="/repos/${SCOPE#repo:}/actions/runners/generate-jitconfig" ;;
-org:*) path="/orgs/${SCOPE#org:}/actions/runners/generate-jitconfig" ;;
-*) echo "SCOPE must be repo:<owner>/<repo> or org:<org>" >&2; exit 1 ;;
-esac
+    AUTH="$header.$payload.$signature"
+    token="$(gh_api POST "/app/installations/${installation_id}/access_tokens" | jq -er .token)"
+    AUTH="$token"
+    # the installation token is valid for an hour: revoke it as soon as the JIT config is minted
+    trap 'AUTH="$token" gh_api DELETE /installation/token >/dev/null 2>&1 || true' EXIT
+
+    case "$SCOPE" in
+    repo:*/*) path="/repos/${SCOPE#repo:}/actions/runners/generate-jitconfig" ;;
+    org:*) path="/orgs/${SCOPE#org:}/actions/runners/generate-jitconfig" ;;
+    *) echo "SCOPE must be repo:<owner>/<repo> or org:<org>" >&2; return 1 ;;
+    esac
+    body="$(jq -cn --arg name "$name" --argjson group "$RUNNER_GROUP_ID" --arg labels "$LABELS" \
+        '{name: $name, runner_group_id: $group, labels: ($labels | split(",")), work_folder: "_work"}')"
+    gh_api POST "$path" "$body" | jq -er .encoded_jit_config
+}
 
 name="$(hostname -s)-${inst}-$(openssl rand -hex 3)"
-body="$(jq -cn --arg name "$name" --argjson group "$RUNNER_GROUP_ID" --arg labels "$LABELS" \
-    '{name: $name, runner_group_id: $group, labels: ($labels | split(",")), work_folder: "_work"}')"
-jit="$(gh_api POST "$path" "$body" | jq -er .encoded_jit_config)"
+if [[ -n "${JIT_URL:-}" ]]; then jit="$(mint_remote)"; else jit="$(mint_local)"; fi
 
 install -d -m 0700 /run/github-runner
 tmp="$(mktemp /run/github-runner/.env.XXXXXX)"
-trap 'rm -f "$tmp"; AUTH="$token" gh_api DELETE /installation/token >/dev/null 2>&1 || true' EXIT
+trap 'rm -f "$tmp"' EXIT
 printf 'ACTIONS_RUNNER_INPUT_JITCONFIG=%s\n' "$jit" >"$tmp"
 chmod 0600 "$tmp"
 mv -f "$tmp" "/run/github-runner/${inst}.env"
-trap 'AUTH="$token" gh_api DELETE /installation/token >/dev/null 2>&1 || true' EXIT
 echo "JIT runner configuration minted for $name"

@@ -5,10 +5,11 @@ Wants=network-online.target
 After=network-online.target
 Requires=github-runner-image-load.service
 After=github-runner-image-load.service
-# Idle until github-runner-seed-app has stored the GitHub App credentials.
+# Idle until github-runner-seed-app has stored the GitHub App credentials (or, with --jit-url, the token of the JIT service).
 # (the App key: encrypted since github-runner-encrypt-key, plaintext on a host seeded before)
 ConditionPathExists=|/etc/github-runner/private-key.cred
 ConditionPathExists=|/etc/github-runner/private-key.pem
+ConditionPathExists=|/etc/github-runner/jit-token.cred
 # a failed JIT mint (no route to GitHub yet) must keep retrying, never hit the start limit
 StartLimitIntervalSec=0
 

@@ -2,12 +2,13 @@
 # Store the GitHub App credentials the runners register with, then start the runner instances.
 #   sudo github-runner-seed-app --scope repo:owner/name|org:name --app-id <client id or app id> --installation-id N [--instances 1] \
 #        [--labels a,b,c] [--runner-group-id 1] [--isolate-jobs] [--profile privileged|unprivileged] [--disk-quota-gb N] [--api-url https://github.example/api/v3] [private-key.pem]
-# The key comes from a file or stdin, never an argument.
+#   Remote JIT (no App key on this host): sudo github-runner-seed-app --jit-url https://signer.example/mint [--instances 1] [--labels ...] [--profile ...] [token-file]
+# The key (or the token with --jit-url) comes from a file or stdin, never an argument.
 set -euo pipefail
 
 [[ $EUID -eq 0 ]] || { echo "Run as root: sudo $0 ..." >&2; exit 1; }
 
-scope="" app_id="" installation_id="" instances=1 labels="self-hosted,Linux,X64,bootc" group=1 api_url="https://api.github.com" keyfile="" isolate=0 quota_gb=0 profile=privileged
+scope="" app_id="" installation_id="" instances=1 labels="self-hosted,Linux,X64,bootc" group=1 api_url="https://api.github.com" keyfile="" isolate=0 quota_gb=0 profile=privileged jit_url=""
 while (($#)); do
     case "$1" in
     --scope) scope="$2"; shift 2 ;;
@@ -20,14 +21,20 @@ while (($#)); do
     --disk-quota-gb) quota_gb="$2"; shift 2 ;;
     --isolate-jobs) isolate=1; shift ;;
     --profile) profile="$2"; shift 2 ;;
-    -h | --help) sed -n '2,5p' "$0"; exit 0 ;;
+    --jit-url) jit_url="$2"; shift 2 ;;
+    -h | --help) sed -n '2,6p' "$0"; exit 0 ;;
     *) keyfile="$1"; shift ;;
     esac
 done
 
-[[ "$scope" =~ ^(repo:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|org:[A-Za-z0-9_.-]+)$ ]] || { echo "--scope must be repo:<owner>/<repo> or org:<org>" >&2; exit 1; }
-[[ "$app_id" =~ ^([0-9]+|Iv[0-9A-Za-z]+)$ ]] || { echo "--app-id must be the Client ID (Iv...) or the numeric App ID" >&2; exit 1; }
-[[ "$installation_id" =~ ^[0-9]+$ ]] || { echo "--installation-id must be a number" >&2; exit 1; }
+if [[ -n "$jit_url" ]]; then
+    # the signer decides the scope, so the host needs no scope, App id or key
+    [[ "$jit_url" =~ ^https://[A-Za-z0-9./_:-]+$ ]] || { echo "--jit-url must be an https URL" >&2; exit 1; }
+else
+    [[ "$scope" =~ ^(repo:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|org:[A-Za-z0-9_.-]+)$ ]] || { echo "--scope must be repo:<owner>/<repo> or org:<org>" >&2; exit 1; }
+    [[ "$app_id" =~ ^([0-9]+|Iv[0-9A-Za-z]+)$ ]] || { echo "--app-id must be the Client ID (Iv...) or the numeric App ID" >&2; exit 1; }
+    [[ "$installation_id" =~ ^[0-9]+$ ]] || { echo "--installation-id must be a number" >&2; exit 1; }
+fi
 [[ "$instances" =~ ^[1-9][0-9]*$ ]] || { echo "--instances must be a positive number" >&2; exit 1; }
 [[ "$quota_gb" =~ ^[0-9]+$ ]] || { echo "--disk-quota-gb must be a number (0 = no quota)" >&2; exit 1; }
 [[ "$group" =~ ^[0-9]+$ ]] || { echo "--runner-group-id must be a number" >&2; exit 1; }
@@ -35,8 +42,12 @@ done
 [[ "$labels" =~ ^[A-Za-z0-9_.,:-]+$ ]] || { echo "--labels must be a comma separated list" >&2; exit 1; }
 [[ "$api_url" =~ ^https://[A-Za-z0-9./_:-]+$ ]] || { echo "--api-url must be an https URL" >&2; exit 1; }
 
-key="$(cat "${keyfile:-/dev/stdin}")"
-openssl pkey -noout <<<"$key" 2>/dev/null || { echo "That is not a valid PEM private key." >&2; exit 1; }
+secret="$(cat "${keyfile:-/dev/stdin}")"
+if [[ -z "$jit_url" ]]; then
+    openssl pkey -noout <<<"$secret" 2>/dev/null || { echo "That is not a valid PEM private key." >&2; exit 1; }
+else
+    [[ "$secret" =~ ^[A-Za-z0-9._~+/=-]+$ ]] || { echo "The token must be one line without spaces." >&2; exit 1; }
+fi
 
 dir=/etc/github-runner
 install -d -m 0700 -o root -g root "$dir"
@@ -47,10 +58,19 @@ write() { # <name> <content>
     printf '%s\n' "$2" >"$tmp"
     mv -f "$tmp" "$dir/$1"
 }
-write app-id "$app_id"
-write installation-id "$installation_id"
-write private-key.pem "$key"
-write config "SCOPE=$scope
+creds=/etc/systemd/system/github-runner@.service.d
+if [[ -n "$jit_url" ]]; then
+    # no App key on this host: drop one left from a local setup
+    rm -f "$dir/app-id" "$dir/installation-id" "$dir/private-key.pem" "$dir/private-key.cred" "$creds/10-app-key.conf"
+    config_head="JIT_URL=$jit_url"
+else
+    rm -f "$dir/jit-token.cred" "$creds/10-jit-token.conf"
+    write app-id "$app_id"
+    write installation-id "$installation_id"
+    write private-key.pem "$secret"
+    config_head="SCOPE=$scope"
+fi
+write config "$config_head
 LABELS=$labels
 RUNNER_GROUP_ID=$group
 API_URL=$api_url
@@ -59,8 +79,19 @@ ISOLATE_JOBS=$isolate
 DISK_QUOTA_GB=$quota_gb
 PROFILE=$profile"
 echo "Credentials stored in $dir (root-only, 0600)."
-# encrypt the App key at rest (TPM2 when there is one, else the host key); on failure the 0600 file stays
-github-runner-encrypt-key || echo "Warning: the App key could not be encrypted; it stays in $dir/private-key.pem (root-only, 0600)." >&2
+if [[ -n "$jit_url" ]]; then
+    # the token is sealed like the App key (TPM2 when there is one, else the host key) and loaded as the credential `jit-token`
+    systemd-creds setup >/dev/null 2>&1 || true
+    tmp="$(mktemp "$dir/.jit-token.cred.XXXXXX")"
+    printf '%s' "$secret" | systemd-creds encrypt --name=jit-token - "$tmp"
+    chmod 0600 "$tmp"
+    mv -f "$tmp" "$dir/jit-token.cred"
+    install -d "$creds"
+    printf '[Service]\nLoadCredentialEncrypted=jit-token:%s\n' "$dir/jit-token.cred" >"$creds/10-jit-token.conf"
+else
+    # encrypt the App key at rest (TPM2 when there is one, else the host key); on failure the 0600 file stays
+    github-runner-encrypt-key || echo "Warning: the App key could not be encrypted; it stays in $dir/private-key.pem (root-only, 0600)." >&2
+fi
 
 # Default resource limits: an equal share of the host per instance (85% of the memory, all CPUs). Written once, so edits
 # to the drop-in survive a re-seed; delete it to get fresh defaults.

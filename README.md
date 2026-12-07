@@ -135,6 +135,13 @@ the host `/dev` and without dockerd: a job is then not root on the host and cann
 Use it for jobs that need no Docker, podman builds or `bootc install`, such as copying images with skopeo. It is a systemd
 drop-in plus a config value, so it works the same on any hypervisor or on bare metal.
 
+**Keeping the App key off the host.** A job that needs the privileged profile is root on the host and can read the key. With
+`github-runner-seed-app --jit-url https://signer.example/mint [token-file]` the host holds no App key: before every start it
+POSTs `{"name": "<runner name>"}` to that URL with the token as bearer and expects `{"encoded_jit_config": "..."}`. The service
+holds the App key, decides the scope, labels and runner group, and can rate-limit or revoke the token. The token is sealed like
+the App key (`/etc/github-runner/jit-token.cred`). While the service is down the runner cannot register and the unit retries.
+Without `--jit-url` nothing changes: the host mints with its own key. The service must be harder to compromise than the host.
+
 Because a job is root on the host, anything on the host is in reach of a job, so limit what it can steal and reach:
 
 - **The GitHub App key.** `github-runner-seed-app` stores it encrypted with `systemd-creds` (sealed to the TPM2 when
