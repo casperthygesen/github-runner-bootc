@@ -152,8 +152,9 @@ Because a job is root on the host, anything on the host is in reach of a job, so
   repositories (it needs only the organization "Self-hosted runners" permission); a repository scope needs
   Administration: read and write, which lets a stolen key change repository settings. Rotate the key if a job
   you do not trust ever ran.
-- **Jobs share storage by default.** The image storage and caches of an instance survive between its jobs, so a hostile
-  job can poison them for the next one. `github-runner-seed-app --isolate-jobs` wipes them before every job (slower:
+- **Jobs share storage by default.** The image storage and caches of an instance (`/var/lib/containers/storage`,
+  `/var/lib/docker`, `/var/cache/dnf`) survive between its jobs, so a hostile job can poison them for the next one. The
+  home directory, rootless podman storage included, starts empty in every job. `github-runner-seed-app --isolate-jobs` wipes them before every job (slower:
   images are pulled again; a pull-through registry mirror in `/etc/containers/registries.conf.d/` offsets the cost).
   Otherwise attach each host to one trust domain only.
 - **Restrict the network.** The host has no firewall: a job reaches the LAN, the host's services and any cloud metadata
