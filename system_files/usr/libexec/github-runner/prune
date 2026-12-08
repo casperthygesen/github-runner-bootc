@@ -10,6 +10,6 @@ for dir in /var/lib/github-runner/[0-9]*; do
         continue
     fi
     echo "Pruning $dir"
-    find "$dir/containers" "$dir/rootless" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} + 2>/dev/null || true
-    rm -rf "${dir:?}/var-tmp" "${dir:?}/work" "${dir:?}/home-local" "${dir:?}/home-cache"
+    find "$dir/containers" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} + 2>/dev/null || true
+    rm -rf "${dir:?}/var-tmp" "${dir:?}/work"
 done

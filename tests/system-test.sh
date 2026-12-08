@@ -71,20 +71,11 @@ if grep -qiE 'unable to pull|pinging container registry|no such host|lookup .* o
     exit 1
 fi
 
-echo "--- the runner user owns the parents of the home volumes ---"
-ht="$(mktemp -d)"
-install -d -o 1001 -g 1001 "$ht/rootless" "$ht/cache"
-printf '#!/bin/bash\nmkdir -p ~/.local/share/mise ~/.local/bin ~/.cache/mise && echo writable\n' >"$ht/run.sh"
-chmod 0755 "$ht/run.sh"
-out="$(podman run --rm --pull=never --security-opt label=disable --user runner -e GITHUB_RUNNER_PROFILE=unprivileged \
-    -v "$ht/rootless:/home/runner/.local/share/containers/storage" -v "$ht/cache:/home/runner/.cache/tmp" \
-    -v /usr/libexec/github-runner/container-entrypoint:/entrypoint:ro -v "$ht/run.sh:/home/runner/run.sh:ro" "$ref" /entrypoint 2>&1 || true)"
-echo "$out"
-grep -qx writable <<<"$out" || { echo "the runner user cannot write ~/.local or ~/.cache"; exit 1; }
-rm -rf "$ht"
-
 echo "--- the runner user can write its home ---"
-# the volumes of the unit, on the directories prepare-instance makes; MIN_FREE_GB=0 because the test disk is small
+# no volume below the home but _work: podman would create the parents of a deeper one as root
+home_vols="$(grep -oE ':/home/runner/[^ :]+' <<<"$(systemctl show -p ExecStart --value 'github-runner@1.service')" | sort -u)"
+[ "$home_vols" = ":/home/runner/_work" ] || { echo "volumes in the home besides _work: $home_vols"; exit 1; }
+# the unit's volumes, on the directories prepare-instance makes; MIN_FREE_GB=0 because the test disk is small
 test ! -e /etc/github-runner/config
 echo MIN_FREE_GB=0 >/etc/github-runner/config
 /usr/libexec/github-runner/prepare-instance 8
@@ -92,9 +83,9 @@ rm /etc/github-runner/config
 vols=()
 while read -r v; do vols+=(-v "${v//%i/8}"); done < <(sed -n 's|^Volume=\(/var/lib/github-runner/.*\)|\1|p' '/usr/share/containers/systemd/github-runner@.container')
 out="$(podman run --rm --pull=never --security-opt label=disable --user runner "${vols[@]}" "$ref" \
-    bash -c 'mkdir -p ~/.local/share/mise ~/.local/bin ~/.cache/mise && touch ~/.local/share/containers/storage/x ~/.cache/dnf/x ~/.cache/tmp/x && echo writable' 2>&1 || true)"
+    bash -c 'mkdir -p ~/.local/share/mise ~/.local/bin ~/.cache/mise && touch ~/_work/x && echo writable' 2>&1 || true)"
 echo "$out"
-grep -qx writable <<<"$out" || { echo "the runner user cannot write ~/.local or ~/.cache"; exit 1; }
+grep -qx writable <<<"$out" || { echo "the runner user cannot write its home"; exit 1; }
 rm -rf /var/lib/github-runner/8
 
 echo "--- the unprivileged profile ---"
@@ -117,6 +108,8 @@ for kept in 'GITHUB_RUNNER_PROFILE=unprivileged' '--pids-limit=8192' '/home/runn
     grep -q -- "$kept" <<<"$exec_start" || { echo "the unprivileged unit lacks $kept"; echo "$exec_start"; exit 1; }
 done
 grep -qE -- '--pull[= ]never' <<<"$exec_start" || { echo "the unprivileged unit pulls"; echo "$exec_start"; exit 1; }
+home_vols="$(grep -oE ':/home/runner/[^ :]+' <<<"$exec_start" | sort -u)"
+[ "$home_vols" = ":/home/runner/_work" ] || { echo "the unprivileged unit has volumes in the home besides _work: $home_vols"; exit 1; }
 # ExecStartPost is a plain systemd list: judge the effective value, not the text of the generated file
 post="$(systemctl show -p ExecStartPost --value 'github-runner@1.service')"
 ! grep -q docker-nat <<<"$post" || { echo "docker-nat still runs after the container starts: $post"; exit 1; }
