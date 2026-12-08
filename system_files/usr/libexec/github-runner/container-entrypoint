@@ -5,6 +5,12 @@
 # container's network namespace (docker-nat, ExecStartPost of the unit). The address ranges here match that rule.
 set -euo pipefail
 
+# podman creates the missing parents of the volumes under the home (~/.local/share/containers/storage, ~/.cache/tmp) as
+# root, so tools that write ~/.local or ~/.cache (mise, pip, actions/cache) would fail
+for d in /home/runner/.local /home/runner/.local/share /home/runner/.cache; do
+    if [[ -d "$d" && ! -O "$d" ]]; then sudo -n chown runner:runner "$d"; fi
+done
+
 # the unprivileged profile cannot run dockerd (it needs root on the host): jobs run without Docker
 [[ "${GITHUB_RUNNER_PROFILE:-}" == unprivileged ]] && exec /home/runner/run.sh
 
