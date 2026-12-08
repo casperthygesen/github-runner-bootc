@@ -14,8 +14,12 @@ if [[ "${isolate:-0}" == 1 ]]; then
 fi
 
 # workspace and scratch are wiped for every job; image storage and caches survive
-rm -rf "${base:?}/work" "${base:?}/var-tmp"
-install -d -m 0755 -o 1001 -g 1001 "$base/work" "$base/rootless" "$base/cache" "$base/dnf"
+# (~/.local and ~/.cache too: ~/.local/bin is on PATH, a job must not leave binaries for the next one)
+rm -rf "${base:?}/work" "${base:?}/var-tmp" "${base:?}/home-local" "${base:?}/home-cache"
+# home-local and home-cache hold the mount points of the volumes nested in them; podman would create missing ones as root
+install -d -m 0755 -o 1001 -g 1001 "$base/work" "$base/rootless" "$base/cache" "$base/dnf" \
+    "$base/home-local" "$base/home-local/share" "$base/home-local/share/containers" "$base/home-local/share/containers/storage" \
+    "$base/home-cache" "$base/home-cache/dnf" "$base/home-cache/tmp"
 install -d -m 1777 "$base/var-tmp"
 install -d -m 0755 "$base/containers" "$base/docker"
 

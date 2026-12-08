@@ -83,6 +83,20 @@ echo "$out"
 grep -qx writable <<<"$out" || { echo "the runner user cannot write ~/.local or ~/.cache"; exit 1; }
 rm -rf "$ht"
 
+echo "--- the runner user can write its home ---"
+# the volumes of the unit, on the directories prepare-instance makes; MIN_FREE_GB=0 because the test disk is small
+test ! -e /etc/github-runner/config
+echo MIN_FREE_GB=0 >/etc/github-runner/config
+/usr/libexec/github-runner/prepare-instance 8
+rm /etc/github-runner/config
+vols=()
+while read -r v; do vols+=(-v "${v//%i/8}"); done < <(sed -n 's|^Volume=\(/var/lib/github-runner/.*\)|\1|p' '/usr/share/containers/systemd/github-runner@.container')
+out="$(podman run --rm --pull=never --security-opt label=disable --user runner "${vols[@]}" "$ref" \
+    bash -c 'mkdir -p ~/.local/share/mise ~/.local/bin ~/.cache/mise && touch ~/.local/share/containers/storage/x ~/.cache/dnf/x ~/.cache/tmp/x && echo writable' 2>&1 || true)"
+echo "$out"
+grep -qx writable <<<"$out" || { echo "the runner user cannot write ~/.local or ~/.cache"; exit 1; }
+rm -rf /var/lib/github-runner/8
+
 echo "--- the unprivileged profile ---"
 profile=/usr/share/github-runner/profiles/unprivileged.conf
 dropin_dir=/etc/containers/systemd/github-runner@.container.d
