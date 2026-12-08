@@ -154,8 +154,9 @@ Because a job is root on the host, anything on the host is in reach of a job, so
   you do not trust ever ran.
 - **Jobs share storage by default.** The image storage and caches of an instance (`/var/lib/containers/storage`,
   `/var/lib/docker`, `/var/cache/dnf`) survive between its jobs, so a hostile job can poison them for the next one. The
-  home directory, rootless podman storage included, starts empty in every job. `github-runner-seed-app --isolate-jobs` wipes them before every job (slower:
-  images are pulled again; a pull-through registry mirror in `/etc/containers/registries.conf.d/` offsets the cost).
+  home directory, rootless podman storage included, starts empty in every job. `github-runner-seed-app --isolate-jobs`
+  wipes them before every job (slower: images are pulled again; a pull-through registry mirror in
+  `/etc/containers/registries.conf.d/` offsets the cost).
   Otherwise attach each host to one trust domain only.
 - **Restrict the network.** The host has no firewall: a job reaches the LAN, the host's services and any cloud metadata
   endpoint. Put the host on its own VLAN or add egress rules that allow GitHub, your registries and nothing else.
