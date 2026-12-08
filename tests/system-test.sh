@@ -71,6 +71,18 @@ if grep -qiE 'unable to pull|pinging container registry|no such host|lookup .* o
     exit 1
 fi
 
+echo "--- the runner user owns the parents of the home volumes ---"
+ht="$(mktemp -d)"
+install -d -o 1001 -g 1001 "$ht/rootless" "$ht/cache"
+printf '#!/bin/bash\nmkdir -p ~/.local/share/mise ~/.local/bin ~/.cache/mise && echo writable\n' >"$ht/run.sh"
+chmod 0755 "$ht/run.sh"
+out="$(podman run --rm --pull=never --security-opt label=disable --user runner -e GITHUB_RUNNER_PROFILE=unprivileged \
+    -v "$ht/rootless:/home/runner/.local/share/containers/storage" -v "$ht/cache:/home/runner/.cache/tmp" \
+    -v /usr/libexec/github-runner/container-entrypoint:/entrypoint:ro -v "$ht/run.sh:/home/runner/run.sh:ro" "$ref" /entrypoint 2>&1 || true)"
+echo "$out"
+grep -qx writable <<<"$out" || { echo "the runner user cannot write ~/.local or ~/.cache"; exit 1; }
+rm -rf "$ht"
+
 echo "--- the unprivileged profile ---"
 profile=/usr/share/github-runner/profiles/unprivileged.conf
 dropin_dir=/etc/containers/systemd/github-runner@.container.d
