@@ -33,16 +33,12 @@ Environment=RUNNER_UPDATE_CA_CERTS=1
 # this host (see the README).
 PodmanArgs=--privileged --pids-limit=8192
 
-# per instance: parallel builds on one containers storage corrupt it
+# _work is the only volume in the home: podman creates the missing parents of a mount point as root, so a volume deeper in
+# the home would leave the runner user unable to write ~/.local or ~/.cache
 Volume=/var/lib/github-runner/%i/work:/home/runner/_work
+# per instance: parallel builds on one containers storage corrupt it
 Volume=/var/lib/github-runner/%i/containers:/var/lib/containers/storage
-# ~/.local and ~/.cache are volumes, so their nested mount points below are not created as root in the container
-Volume=/var/lib/github-runner/%i/home-local:/home/runner/.local
-Volume=/var/lib/github-runner/%i/home-cache:/home/runner/.cache
-Volume=/var/lib/github-runner/%i/rootless:/home/runner/.local/share/containers/storage
 Volume=/var/lib/github-runner/%i/dnf:/var/cache/dnf
-Volume=/var/lib/github-runner/%i/dnf:/home/runner/.cache/dnf
-Volume=/var/lib/github-runner/%i/cache:/home/runner/.cache/tmp
 Volume=/var/lib/github-runner/%i/var-tmp:/var/tmp
 Volume=/var/lib/github-runner/%i/docker:/var/lib/docker
 Volume=/usr/libexec/github-runner/container-entrypoint:/entrypoint:ro

@@ -10,18 +10,14 @@ base="/var/lib/github-runner/$inst"
 # shared by every job of this instance, so a hostile job can poison them for the next one.
 isolate="$(sed -n 's/^ISOLATE_JOBS=//p' /etc/github-runner/config 2>/dev/null | tail -n1 || true)"
 if [[ "${isolate:-0}" == 1 ]]; then
-    rm -rf "${base:?}/containers" "${base:?}/rootless" "${base:?}/cache" "${base:?}/dnf" "${base:?}/docker"
+    rm -rf "${base:?}/containers" "${base:?}/dnf" "${base:?}/docker"
 fi
 
 # workspace and scratch are wiped for every job; image storage and caches survive
-# (~/.local and ~/.cache too: ~/.local/bin is on PATH, a job must not leave binaries for the next one)
-rm -rf "${base:?}/work" "${base:?}/var-tmp" "${base:?}/home-local" "${base:?}/home-cache"
-# home-local and home-cache hold the mount points of the volumes nested in them; podman would create missing ones as root
-install -d -m 0755 -o 1001 -g 1001 "$base/work" "$base/rootless" "$base/cache" "$base/dnf" \
-    "$base/home-local" "$base/home-local/share" "$base/home-local/share/containers" "$base/home-local/share/containers/storage" \
-    "$base/home-cache" "$base/home-cache/dnf" "$base/home-cache/tmp"
+rm -rf "${base:?}/work" "${base:?}/var-tmp"
+install -d -m 0755 -o 1001 -g 1001 "$base/work"
 install -d -m 1777 "$base/var-tmp"
-install -d -m 0755 "$base/containers" "$base/docker"
+install -d -m 0755 "$base/containers" "$base/dnf" "$base/docker"
 
 # Optional per-instance disk quota (DISK_QUOTA_GB in /etc/github-runner/config): an xfs project quota on the instance
 # directory, so one job cannot fill /var for every instance. Needs the root filesystem mounted with prjquota (rootflags).
