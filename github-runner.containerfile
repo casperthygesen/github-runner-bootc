@@ -41,8 +41,9 @@ COPY system_files/ /
 COPY cosign.pub /usr/share/github-runner/cosign.pub
 
 # github-runner-update.timer drains the runners before it reboots; the stock timer would not.
+# rpm-ostree-countme pings mirrors.fedoraproject.org, which the runners' egress allowlists do not include.
 RUN systemctl disable bootc-fetch-apply-updates.timer || true \
-    && systemctl mask bootc-fetch-apply-updates.timer \
+    && systemctl mask bootc-fetch-apply-updates.timer rpm-ostree-countme.timer \
     && systemctl enable chronyd.service NetworkManager.service sshd.service qemu-guest-agent.service \
         github-runner-image-load.service github-runner-update.timer github-runner-prune.timer
 

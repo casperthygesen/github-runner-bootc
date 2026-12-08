@@ -19,6 +19,7 @@ systemctl cat 'github-runner@.service' >/dev/null
 systemctl is-enabled --quiet github-runner-update.timer
 systemctl is-enabled --quiet github-runner-prune.timer
 [ "$(systemctl is-enabled bootc-fetch-apply-updates.timer 2>/dev/null || true)" = "masked" ]
+[ "$(systemctl is-enabled rpm-ostree-countme.timer 2>/dev/null || true)" = "masked" ]
 if systemctl is-active --quiet 'github-runner@1.service'; then
     echo "github-runner@1 is running but nothing was seeded"
     exit 1
