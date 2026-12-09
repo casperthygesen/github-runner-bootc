@@ -21,7 +21,7 @@ permissions:
 
 env:
   ACTIONLINT_VERSION: 1.7.12 # renovate: datasource=github-releases depName=rhysd/actionlint
-  HADOLINT_VERSION: v2.15.1 # renovate: datasource=github-releases depName=hadolint/hadolint
+  HADOLINT_VERSION: v2.16.1 # renovate: datasource=github-releases depName=hadolint/hadolint
 
 jobs:
   actionlint:
