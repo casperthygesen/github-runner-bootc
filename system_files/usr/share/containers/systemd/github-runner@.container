@@ -15,7 +15,7 @@ StartLimitIntervalSec=0
 
 [Container]
 # github-runner-image-load.service puts the image in the container storage; Pull=never keeps podman off the network.
-Image=ghcr.io/actions/actions-runner:2.338.2
+Image=ghcr.io/actions/actions-runner:2.339.0
 Pull=never
 ContainerName=github-runner-%i
 # starts dockerd, then the runner (the official image has Docker's binaries but runs no daemon)
