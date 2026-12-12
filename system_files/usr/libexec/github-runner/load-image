@@ -22,3 +22,8 @@ fi
 
 # make sure the several GiB copy is on disk if the power goes right after the first boot
 sync
+
+# A stopped container keeps the loaded image out of `podman image prune --all` (github-runner-prune.service), which removes
+# every image no container uses; the runner container itself is removed when its job ends.
+podman rm --force --ignore github-runner-image-pin >/dev/null
+podman create --name github-runner-image-pin --entrypoint /bin/true --pull=never "$ref" >/dev/null
