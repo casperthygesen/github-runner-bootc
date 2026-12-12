@@ -89,6 +89,8 @@ Environment=ACTIONS_RESULTS_URL=http://cache.example.com:3000/
 Environment=RUNNER_COMMAND=/usr/local/bin/use-cache-server
 ```
 
+The image is loaded at boot (`Pull=never` keeps podman off the network when a runner starts). On a host that is already running, load a changed `Image=` with `sudo systemctl daemon-reload && sudo systemctl restart github-runner-image-load.service` (this restarts the runners, which wait for the loader).
+
 ## Build a disk image yourself
 
 Both images are public, so you can build the disk instead of downloading one. You need Linux with rootful podman and about
