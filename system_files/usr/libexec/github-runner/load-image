@@ -3,12 +3,19 @@
 set -euo pipefail
 
 ref="$(sed -n 's/^Image=//p' '/usr/share/containers/systemd/github-runner@.container')"
-tag="${ref##*:}"
-repo="${ref%:*}"
+custom=0
+# --runner-image (github-runner-seed-app) replaces the image of the unit; the embedded copy only matches the stock image
+if [[ -r /etc/containers/systemd/github-runner@.container.d/06-runner-image.conf ]]; then
+    ref="$(sed -n 's/^Image=//p' /etc/containers/systemd/github-runner@.container.d/06-runner-image.conf)"
+    custom=1
+fi
+name="${ref%%@*}"
+tag="${name##*:}"
+repo="${name%:*}"
 
 if podman image exists "$ref"; then
     echo "$ref is already loaded"
-elif [[ -d /usr/share/github-runner/runner-image ]]; then
+elif [[ $custom -eq 0 && -d /usr/share/github-runner/runner-image ]]; then
     echo "Loading $ref from the OS image"
     skopeo copy "oci:/usr/share/github-runner/runner-image:${tag}" "containers-storage:${ref}"
 else
@@ -19,5 +26,5 @@ fi
 # make sure the several GiB copy is on disk if the power goes right after the first boot
 sync
 
-# drop runner images of earlier OS versions
-podman images --format '{{.Repository}}:{{.Tag}}' | { grep -F "${repo}:" || true; } | { grep -vxF "$ref" || true; } | xargs -r podman rmi
+# drop runner images of earlier OS versions (a custom image: other tags of its repository)
+podman images --format '{{.Repository}}:{{.Tag}}' | { grep -F "${repo}:" || true; } | { grep -vxF "$name" || true; } | xargs -r podman rmi

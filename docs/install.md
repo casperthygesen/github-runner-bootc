@@ -78,6 +78,9 @@ Use `--scope org:name` for an organization. The key is read from the file (or st
 | `--isolate-jobs` | wipe the image storage and caches before every job (slower; see Security in the README) |
 | `--profile privileged\|unprivileged` | `unprivileged` runs jobs without `--privileged`, host devices and Docker, so a job is not root on the host (default `privileged`; see Security in the README) |
 | `--jit-url URL` | ask this HTTPS service for the JIT config instead of minting it: no App key, App id or installation id on the host; the file or stdin holds the bearer token (see Security in the README) |
+| `--runner-image REF` | run another runner image than the official one (`registry/path:tag`, optionally `@sha256:<digest>`); the host pulls it on the next start and the offline copy is not used |
+| `--env KEY=VALUE` | an extra environment variable of the runner container; repeat the option for more |
+| `--runner-command PATH` | a command inside the runner image that is put in front of `run.sh` (for example a wrapper that patches the runner); the Docker daemon still starts first on the privileged profile |
 | `--disk-quota-gb N` | cap each instance's disk with an xfs project quota |
 | `--api-url URL` | GitHub Enterprise Server API |
 

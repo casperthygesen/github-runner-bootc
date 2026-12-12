@@ -6,7 +6,7 @@
 set -euo pipefail
 
 # the unprivileged profile cannot run dockerd (it needs root on the host): jobs run without Docker
-[[ "${GITHUB_RUNNER_PROFILE:-}" == unprivileged ]] && exec /home/runner/run.sh
+[[ "${GITHUB_RUNNER_PROFILE:-}" == unprivileged ]] && exec ${RUNNER_COMMAND:+"$RUNNER_COMMAND"} /home/runner/run.sh
 
 # shellcheck disable=SC2024 # the log is the runner user's own file in /tmp, on purpose
 sudo -n dockerd --host=unix:///var/run/docker.sock --group=docker \
@@ -18,4 +18,4 @@ for _ in $(seq 1 60); do
 done
 docker info >/dev/null 2>&1 || { echo "dockerd did not start:" >&2; cat /tmp/dockerd.log >&2; exit 1; }
 
-exec /home/runner/run.sh
+exec ${RUNNER_COMMAND:+"$RUNNER_COMMAND"} /home/runner/run.sh
