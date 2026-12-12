@@ -45,10 +45,16 @@ fi
 [[ "$profile" =~ ^(privileged|unprivileged)$ ]] || { echo "--profile must be privileged or unprivileged" >&2; exit 1; }
 [[ "$labels" =~ ^[A-Za-z0-9_.,:-]+$ ]] || { echo "--labels must be a comma separated list" >&2; exit 1; }
 [[ "$api_url" =~ ^https://[A-Za-z0-9./_:-]+$ ]] || { echo "--api-url must be an https URL" >&2; exit 1; }
-[[ -z "$runner_image" || "$runner_image" =~ ^[a-z0-9][A-Za-z0-9./_:-]*:[A-Za-z0-9_.-]+(@sha256:[0-9a-f]{64})?$ ]] || { echo "--runner-image must be an image reference (registry/path:tag, optionally @sha256:digest)" >&2; exit 1; }
-[[ -z "$runner_command" || "$runner_command" =~ ^/[A-Za-z0-9._/-]+$ ]] || { echo "--runner-command must be an absolute path inside the runner image" >&2; exit 1; }
+# the values go into unit drop-ins and the config file: no whitespace, quotes, backslash or $, and no % (a systemd specifier);
+# podman rejects a malformed image reference when it pulls it
+for v in "$runner_image" "$runner_command" "${envs[@]}"; do
+    case "$v" in
+    *[[:space:]]* | *[%\"\'\\$]*) echo "--runner-image, --runner-command and --env must not contain whitespace, quotes, backslash, \$ or %" >&2; exit 1 ;;
+    esac
+done
+[[ -z "$runner_command" || "$runner_command" == /* ]] || { echo "--runner-command must be an absolute path inside the runner image" >&2; exit 1; }
 for kv in "${envs[@]}"; do
-    [[ "$kv" =~ ^[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_.,:/@=+-]*$ ]] || { echo "--env must be KEY=VALUE (letters, digits and _.,:/@=+- in the value; a % is a systemd specifier)" >&2; exit 1; }
+    [[ "$kv" == [A-Za-z_]*=* ]] || { echo "--env must be KEY=VALUE" >&2; exit 1; }
 done
 
 secret="$(cat "${keyfile:-/dev/stdin}")"
