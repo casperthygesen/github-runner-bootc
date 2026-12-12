@@ -79,6 +79,15 @@ Step by step, from the ISO to the first job: the [install guide](docs/install.md
 Airgapped sites or an authenticated internal registry: [mirrors and private registries](docs/airgap.md) (what to mirror, the
 registry drop-in, `/etc/ostree/auth.json`, the Fedora repositories, `chrony`). The runner itself only needs GitHub; put a private
 CA or proxy settings in `/etc/containers/systemd/github-runner@.container.d/10-site.conf`.
+The same drop-in can run another runner image, add environment and put a command in front of `run.sh` (after the Docker daemon starts), for example
+a runner image with a patched runner and its wrapper. The loader pulls the `Image=` of the drop-in instead of the official one and does not prune it:
+
+```ini
+[Container]
+Image=registry.example.com/ci/runner:1.2.3@sha256:<digest>
+Environment=ACTIONS_RESULTS_URL=http://cache.example.com:3000/
+Environment=RUNNER_COMMAND=/usr/local/bin/use-cache-server
+```
 
 ## Build a disk image yourself
 

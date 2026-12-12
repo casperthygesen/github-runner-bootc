@@ -2,13 +2,11 @@
 # Put the runner image in the container storage: from the OS image (offline variant) or by pulling it.
 set -euo pipefail
 
-ref="$(sed -n 's/^Image=//p' '/usr/share/containers/systemd/github-runner@.container')"
+base="$(sed -n 's/^Image=//p' '/usr/share/containers/systemd/github-runner@.container')"
+# the image of the unit, after the drop-ins (a site can run another runner image: docs/install.md, "Site settings")
+ref="$(cat /usr/share/containers/systemd/github-runner@.container /etc/containers/systemd/github-runner@.container.d/*.conf 2>/dev/null | sed -n 's/^Image=//p' | tail -n 1)"
 custom=0
-# --runner-image (github-runner-seed-app) replaces the image of the unit; the embedded copy only matches the stock image
-if [[ -r /etc/containers/systemd/github-runner@.container.d/06-runner-image.conf ]]; then
-    ref="$(sed -n 's/^Image=//p' /etc/containers/systemd/github-runner@.container.d/06-runner-image.conf)"
-    custom=1
-fi
+[[ "$ref" == "$base" ]] || custom=1
 name="${ref%%@*}"
 tag="${name##*:}"
 repo="${name%:*}"

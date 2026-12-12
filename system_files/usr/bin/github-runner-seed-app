@@ -1,15 +1,14 @@
 #!/usr/bin/bash
 # Store the GitHub App credentials the runners register with, then start the runner instances.
 #   sudo github-runner-seed-app --scope repo:owner/name|org:name --app-id <client id or app id> --installation-id N [--instances 1] \
-#        [--labels a,b,c] [--runner-group-id 1] [--isolate-jobs] [--profile privileged|unprivileged] [--disk-quota-gb N] [--api-url https://github.example/api/v3] \
-#        [--runner-image ref] [--env KEY=VALUE]... [--runner-command /path] [private-key.pem]
+#        [--labels a,b,c] [--runner-group-id 1] [--isolate-jobs] [--profile privileged|unprivileged] [--disk-quota-gb N] [--api-url https://github.example/api/v3] [private-key.pem]
 #   Remote JIT (no App key on this host): sudo github-runner-seed-app --jit-url https://signer.example/mint [--instances 1] [--labels ...] [--profile ...] [token-file]
 # The key (or the token with --jit-url) comes from a file or stdin, never an argument.
 set -euo pipefail
 
 [[ $EUID -eq 0 ]] || { echo "Run as root: sudo $0 ..." >&2; exit 1; }
 
-scope="" app_id="" installation_id="" instances=1 labels="self-hosted,Linux,X64,bootc" group=1 api_url="https://api.github.com" keyfile="" isolate=0 quota_gb=0 profile=privileged jit_url="" runner_image="" runner_command="" envs=()
+scope="" app_id="" installation_id="" instances=1 labels="self-hosted,Linux,X64,bootc" group=1 api_url="https://api.github.com" keyfile="" isolate=0 quota_gb=0 profile=privileged jit_url=""
 while (($#)); do
     case "$1" in
     --scope) scope="$2"; shift 2 ;;
@@ -23,9 +22,6 @@ while (($#)); do
     --isolate-jobs) isolate=1; shift ;;
     --profile) profile="$2"; shift 2 ;;
     --jit-url) jit_url="$2"; shift 2 ;;
-    --runner-image) runner_image="$2"; shift 2 ;;
-    --env) envs+=("$2"); shift 2 ;;
-    --runner-command) runner_command="$2"; shift 2 ;;
     -h | --help) sed -n '2,6p' "$0"; exit 0 ;;
     *) keyfile="$1"; shift ;;
     esac
@@ -45,17 +41,6 @@ fi
 [[ "$profile" =~ ^(privileged|unprivileged)$ ]] || { echo "--profile must be privileged or unprivileged" >&2; exit 1; }
 [[ "$labels" =~ ^[A-Za-z0-9_.,:-]+$ ]] || { echo "--labels must be a comma separated list" >&2; exit 1; }
 [[ "$api_url" =~ ^https://[A-Za-z0-9./_:-]+$ ]] || { echo "--api-url must be an https URL" >&2; exit 1; }
-# the values go into unit drop-ins and the config file: no whitespace, quotes, backslash or $, and no % (a systemd specifier);
-# podman rejects a malformed image reference when it pulls it
-for v in "$runner_image" "$runner_command" "${envs[@]}"; do
-    case "$v" in
-    *[[:space:]]* | *[%\"\'\\$]*) echo "--runner-image, --runner-command and --env must not contain whitespace, quotes, backslash, \$ or %" >&2; exit 1 ;;
-    esac
-done
-[[ -z "$runner_command" || "$runner_command" == /* ]] || { echo "--runner-command must be an absolute path inside the runner image" >&2; exit 1; }
-for kv in "${envs[@]}"; do
-    [[ "$kv" == [A-Za-z_]*=* ]] || { echo "--env must be KEY=VALUE" >&2; exit 1; }
-done
 
 secret="$(cat "${keyfile:-/dev/stdin}")"
 if [[ -z "$jit_url" ]]; then
@@ -92,8 +77,7 @@ API_URL=$api_url
 MIN_FREE_GB=10
 ISOLATE_JOBS=$isolate
 DISK_QUOTA_GB=$quota_gb
-PROFILE=$profile
-RUNNER_IMAGE=$runner_image"
+PROFILE=$profile"
 echo "Credentials stored in $dir (root-only, 0600)."
 if [[ -n "$jit_url" ]]; then
     # the token is sealed like the App key (TPM2 when there is one, else the host key) and loaded as the credential `jit-token`
@@ -128,27 +112,6 @@ if [[ "$profile" == unprivileged ]]; then
     echo "Profile unprivileged: jobs are not root on the host and cannot use docker, podman builds or bootc installs."
 else
     rm -f "$profile_dropin"
-fi
-
-# Runner image, extra environment and the command that starts the runner: drop-ins of the unit, removed again when the option is
-# not given. 06 sorts after the profile and before 10-site.conf, so a site drop-in can still override them.
-dropins=/etc/containers/systemd/github-runner@.container.d
-install -d "$dropins"
-if [[ -n "$runner_image" ]]; then
-    printf '[Container]\nImage=%s\n' "$runner_image" >"$dropins/06-runner-image.conf"
-    echo "Runner image $runner_image (pulled by github-runner-image-load.service)."
-else
-    rm -f "$dropins/06-runner-image.conf"
-fi
-if [[ ${#envs[@]} -gt 0 || -n "$runner_command" ]]; then
-    {
-        echo "[Container]"
-        for kv in "${envs[@]}"; do printf 'Environment=%s\n' "$kv"; done
-        # the entrypoint puts this word in front of run.sh, as in `use-cache-server /home/runner/run.sh`
-        [[ -z "$runner_command" ]] || printf 'Environment=RUNNER_COMMAND=%s\n' "$runner_command"
-    } >"$dropins/07-runner-env.conf"
-else
-    rm -f "$dropins/07-runner-env.conf"
 fi
 
 # systemd cannot `enable` a unit generated from a Quadlet file: link the instances in by hand
