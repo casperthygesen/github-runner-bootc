@@ -5,7 +5,6 @@ Documentation=https://github.com/casperthygesen/github-runner-bootc
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/github-runner/prune
-# Every image no container uses: earlier runner images. The runner container is removed when its job ends, so the image
-# in use is unused for a moment between two jobs; the loader puts it back (it only pulls or loads when it is missing).
+# Every image no container uses: earlier runner images. The image the loader loaded (the unit's, or the site drop-in's) is
+# kept by the container github-runner-image-pin that github-runner-image-load.service creates.
 ExecStart=/usr/bin/podman image prune --all --force
-ExecStart=/usr/libexec/github-runner/load-image
