@@ -80,7 +80,7 @@ Airgapped sites or an authenticated internal registry: [mirrors and private regi
 registry drop-in, `/etc/ostree/auth.json`, the Fedora repositories, `chrony`). The runner itself only needs GitHub; put a private
 CA or proxy settings in `/etc/containers/systemd/github-runner@.container.d/10-site.conf`.
 The same drop-in can run another runner image, add environment and put a command in front of `run.sh` (after the Docker daemon starts), for example
-a runner image with a patched runner and its wrapper. The loader pulls the `Image=` of the drop-in instead of the official one and does not prune it:
+a runner image with a patched runner and its wrapper. The loader pulls the `Image=` of the drop-in instead of the official one:
 
 ```ini
 [Container]

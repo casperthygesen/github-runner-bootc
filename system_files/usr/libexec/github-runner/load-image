@@ -3,13 +3,12 @@
 set -euo pipefail
 
 base="$(sed -n 's/^Image=//p' '/usr/share/containers/systemd/github-runner@.container')"
-# the image of the unit, after the drop-ins (a site can run another runner image: docs/install.md, "Site settings")
+# the image of the unit, after the drop-ins (a site can run another runner image: README, the site drop-in)
 ref="$(cat /usr/share/containers/systemd/github-runner@.container /etc/containers/systemd/github-runner@.container.d/*.conf 2>/dev/null | sed -n 's/^Image=//p' | tail -n 1)"
 custom=0
 [[ "$ref" == "$base" ]] || custom=1
 name="${ref%%@*}"
 tag="${name##*:}"
-repo="${name%:*}"
 
 if podman image exists "$ref"; then
     echo "$ref is already loaded"
@@ -23,8 +22,3 @@ fi
 
 # make sure the several GiB copy is on disk if the power goes right after the first boot
 sync
-
-# drop runner images of earlier OS versions; a custom --runner-image is not pruned (a short reference is listed under another name)
-if [[ $custom -eq 0 ]]; then
-    podman images --format '{{.Repository}}:{{.Tag}}' | { grep -F "${repo}:" || true; } | { grep -vxF "$ref" || true; } | xargs -r podman rmi
-fi
