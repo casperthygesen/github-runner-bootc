@@ -11,6 +11,7 @@ if [[ -r /etc/containers/systemd/github-runner@.container.d/06-runner-image.conf
 fi
 name="${ref%%@*}"
 tag="${name##*:}"
+repo="${name%:*}"
 
 if podman image exists "$ref"; then
     echo "$ref is already loaded"
@@ -25,17 +26,7 @@ fi
 # make sure the several GiB copy is on disk if the power goes right after the first boot
 sync
 
-# drop the other tags of the runner image's repository (earlier OS versions). Compare image IDs, not names: podman lists a short
-# reference such as team/runner:stable as docker.io/team/runner:stable, and a digest-pinned pull has the tag <none>.
-keep="$(podman image inspect --format '{{.Id}}' "$ref")"
-keep="${keep#sha256:}"
-podman images --no-trunc --format '{{.ID}} {{.Repository}} {{.Tag}}' | awk -v keep="$keep" '
-    { id = $1; sub(/^sha256:/, "", id) }
-    id == keep { repo = $2 }
-    { rows[NR] = id " " $2 " " $3 }
-    END {
-        for (i = 1; i <= NR; i++) {
-            split(rows[i], f, " ")
-            if (repo != "" && f[2] == repo && f[3] != "<none>" && f[1] != keep) print f[2] ":" f[3]
-        }
-    }' | xargs -r podman rmi
+# drop runner images of earlier OS versions; a custom --runner-image is not pruned (a short reference is listed under another name)
+if [[ $custom -eq 0 ]]; then
+    podman images --format '{{.Repository}}:{{.Tag}}' | { grep -F "${repo}:" || true; } | { grep -vxF "$ref" || true; } | xargs -r podman rmi
+fi
