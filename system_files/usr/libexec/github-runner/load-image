@@ -4,7 +4,9 @@ set -euo pipefail
 
 base="$(sed -n 's/^Image=//p' '/usr/share/containers/systemd/github-runner@.container')"
 # the image of the unit, after the drop-ins (a site can run another runner image: README, the site drop-in)
-ref="$(cat /usr/share/containers/systemd/github-runner@.container /etc/containers/systemd/github-runner@.container.d/*.conf 2>/dev/null | sed -n 's/^Image=//p' | tail -n 1)"
+shopt -s nullglob # no drop-ins on a host that is not seeded yet
+unit_files=(/usr/share/containers/systemd/github-runner@.container /etc/containers/systemd/github-runner@.container.d/*.conf)
+ref="$(sed -n 's/^Image=//p' "${unit_files[@]}" | tail -n 1)"
 custom=0
 [[ "$ref" == "$base" ]] || custom=1
 name="${ref%%@*}"

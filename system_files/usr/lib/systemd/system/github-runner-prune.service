@@ -1,6 +1,9 @@
 [Unit]
 Description=Prune old runner storage and unused images
 Documentation=https://github.com/casperthygesen/github-runner-bootc
+# the timer is Persistent: a catch-up at boot must not remove the image before the loader has pinned it
+Requires=github-runner-image-load.service
+After=github-runner-image-load.service
 
 [Service]
 Type=oneshot
