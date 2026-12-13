@@ -158,11 +158,14 @@ jobs:
           sudo podman pull -q "$IMAGE_FULL:$TAG"
           sudo podman pull -q "$BIB_IMAGE"
           # /host-dev is the node's live /dev (see the scale set): osbuild needs the loop devices it creates
-          # --cgroups=disabled: the runner container cannot delegate the pids controller to a nested container (the runner's own
-          # processes sit in its cgroup), and crun fails with "the requested cgroup controller `pids` is not available"
+          # No cgroups for nested containers: the runner container cannot delegate the pids controller (its own processes sit in its
+          # cgroup), so crun fails with "controller `pids` is not available". It applies to this container (--cgroups=disabled) and to
+          # the podman that bootc-image-builder runs inside it (a containers.conf passed by CONTAINERS_CONF).
+          printf '[containers]\ncgroups = "disabled"\n' > nested-containers.conf
           sudo podman run --rm --privileged --cgroups=disabled --pull=never --security-opt label=type:unconfined_t \
             -v /var/lib/containers/storage:/var/lib/containers/storage -v /host-dev:/dev -v /run/udev:/run/udev:ro \
             -v "$PWD/iso.toml:/config.toml:ro" -v "$PWD/out:/output" \
+            -v "$PWD/nested-containers.conf:/nested-containers.conf:ro" -e CONTAINERS_CONF=/nested-containers.conf \
             -v "$cache/store:/store" -v "$cache/rpmmd:/rpmmd" \
             "$BIB_IMAGE" --type iso --rootfs xfs --config /config.toml --local "$IMAGE_FULL:$TAG"
           sudo chown -R "$(id -u):$(id -g)" out
