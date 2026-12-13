@@ -158,9 +158,7 @@ jobs:
           sudo podman pull -q "$IMAGE_FULL:$TAG"
           sudo podman pull -q "$BIB_IMAGE"
           # /host-dev is the node's live /dev (see the scale set): osbuild needs the loop devices it creates
-          # --cgroups=disabled: the runner container cannot delegate the pids controller to a nested container (the runner's own
-          # processes sit in its cgroup), and crun fails with "the requested cgroup controller `pids` is not available"
-          sudo podman run --rm --privileged --cgroups=disabled --pull=never --security-opt label=type:unconfined_t \
+          sudo podman run --rm --privileged --pull=never --security-opt label=type:unconfined_t \
             -v /var/lib/containers/storage:/var/lib/containers/storage -v /host-dev:/dev -v /run/udev:/run/udev:ro \
             -v "$PWD/iso.toml:/config.toml:ro" -v "$PWD/out:/output" \
             -v "$cache/store:/store" -v "$cache/rpmmd:/rpmmd" \
