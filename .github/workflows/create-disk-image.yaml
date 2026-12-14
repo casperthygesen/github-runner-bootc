@@ -135,5 +135,5 @@ jobs:
           name="github-runner-${TAG}-$(date -u +%Y%m%d).raw.zst"
           curl --fail --retry 3 --max-time 3600 -T "$file" -H "Authorization: Bearer $FILESERVER_TOKEN" \
             -H "X-Content-SHA256: $(sha256sum "$file" | cut -d' ' -f1)" \
-            "$FILESERVER_URL/v1/files/$name?visibility=public"
-          echo "Uploaded \`$name\` (public)" >> "$GITHUB_STEP_SUMMARY"
+            "$FILESERVER_URL/v1/files/$name?visibility=private"
+          echo "Uploaded \`$name\` (private: publish it on the admin page of the file server)" >> "$GITHUB_STEP_SUMMARY"
