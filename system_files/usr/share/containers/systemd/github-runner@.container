@@ -42,6 +42,8 @@ Volume=/var/lib/github-runner/%i/dnf:/var/cache/dnf
 Volume=/var/lib/github-runner/%i/var-tmp:/var/tmp
 Volume=/var/lib/github-runner/%i/docker:/var/lib/docker
 Volume=/usr/libexec/github-runner/container-entrypoint:/entrypoint:ro
+# the default network of a nested podman must not overlap this container's own (podman inside podman)
+Volume=/usr/share/github-runner/nested-network.conf:/etc/containers/containers.conf.d/50-nested-network.conf:ro
 Tmpfs=/tmp
 # host devices for jobs that run `bootc install --via-loopback`
 Volume=/dev:/host-dev
