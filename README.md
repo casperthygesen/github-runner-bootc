@@ -134,6 +134,11 @@ from outside the container. Both OS images carry the same tag,
 moved; `latest` is the newest release of each image. The runner version is also the image label
 `org.opencontainers.image.runner-version` and shows in `/usr/lib/os-release` (`VARIANT`, see `bootc status`).
 
+A site can point the unit at a runner image that has podman instead of Docker (an `Image=` drop-in). `container-entrypoint` sees that the image has
+no `dockerd`: it delegates the cgroup controllers to nested containers (the processes of the container move into a child cgroup, as in
+docker:dind), creates `XDG_RUNTIME_DIR` if it is set, and starts the runner. The unit mounts a `containers.conf.d` drop-in that gives the
+podman inside the container another default network range (10.99.0.0/24) than the host's (10.88.0.0/16), where the container itself sits.
+
 ## Security
 
 The runner container is privileged (it runs a Docker daemon inside, and jobs may install images with `bootc`), so **a job is root on
