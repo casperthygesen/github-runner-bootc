@@ -43,7 +43,7 @@ gh_api() { # <method> <path> [json body]
 
 mint_local() {
     : "${SCOPE:?SCOPE missing in $dir/config}"
-    local key="$dir/private-key.pem" app_id installation_id now header payload signature token path body
+    local key="$dir/private-key.pem" app_id installation_id now header payload signature path body
     if [[ -n "${CREDENTIALS_DIRECTORY:-}" && -r "$CREDENTIALS_DIRECTORY/app-key" ]]; then
         key="$CREDENTIALS_DIRECTORY/app-key"
     fi
@@ -55,6 +55,7 @@ mint_local() {
     signature="$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -sign "$key" | b64url)"
 
     AUTH="$header.$payload.$signature"
+    # not local: the EXIT trap runs in the command substitution that calls this function, after the function has returned
     token="$(gh_api POST "/app/installations/${installation_id}/access_tokens" | jq -er .token)"
     AUTH="$token"
     # the installation token is valid for an hour: revoke it as soon as the JIT config is minted
