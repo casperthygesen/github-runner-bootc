@@ -2,7 +2,7 @@ name: Create ISO
 
 # Builds an installer ISO of a published image with bootc-image-builder. A manual run on main and the release in
 # build.yaml (which calls this workflow) build it on the cluster runner `arc-github-runner-bootc-iso` (talos-gitops) and upload it from
-# there to the file server (public downloads from Cloudflare R2), so the 5 GiB ISO is never downloaded. The file server only
+# there to the file server (a private upload; a person publishes it on the admin page, then Cloudflare R2 serves it), so the 5 GiB ISO is never downloaded. The file server only
 # ever holds `github-runner-bootc-latest.iso` and `github-runner-offline-bootc-latest.iso`: each release replaces its own (atomically),
 # and a failed build never touches it. The `iso` PR label instead builds an ISO with an unattended kickstart on a GitHub runner,
 # installs it in QEMU and runs the system tests on the installed disk; the PR image must exist already (labels `push`
@@ -192,5 +192,5 @@ jobs:
           sha="$(sha256sum "$file" | cut -d' ' -f1)"
           # the same name replaces the file, written atomically on the server
           curl --fail --retry 3 --max-time 3600 -T "$file" -H "Authorization: Bearer $FILESERVER_TOKEN" -H "X-Content-SHA256: $sha" \
-            "$FILESERVER_URL/v1/files/$name?visibility=public"
-          echo "Uploaded \`$name\` from \`$TAG\` (public)" >> "$GITHUB_STEP_SUMMARY"
+            "$FILESERVER_URL/v1/files/$name?visibility=private"
+          echo "Uploaded \`$name\` from \`$TAG\` (private: publish it on the admin page of the file server)" >> "$GITHUB_STEP_SUMMARY"

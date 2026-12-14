@@ -37,8 +37,8 @@ them. Keep write access to the repository to yourself.
 
 - **PR image**: add the label `push`.
 - **Disk image upload**: **Actions > Create disk image > Run workflow** on `main` (tag `latest`, variant `offline`, your public SSH key). The first run starts the runner pod (about a minute). The file is then at
-  `https://shared-files.portableinfo.cloud/<name>` (the name is in the run summary).
-- **ISOs**: every release builds both and replaces `github-runner-bootc-latest.iso` and `github-runner-offline-bootc-latest.iso`. To run one by hand:
+  `https://shared-files.portableinfo.cloud/<name>` once you have published it on the admin page of the file server (the upload API writes private files only; the name is in the run summary).
+- **ISOs**: every release builds both and uploads `github-runner-bootc-latest.iso` and `github-runner-offline-bootc-latest.iso` as private files, which replace the previous private copies; publish each on the admin page of the file server to replace the download. To run one by hand:
   **Actions > Create ISO > Run workflow** on `main` with the tag `latest` or a release tag (`latest-<runner version>-<date>-<n>`) and the variant.
   The build takes about 20 minutes. The file server should hold only those two files: delete any other ISO on its admin page.
 
