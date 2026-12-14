@@ -94,7 +94,8 @@ unit_exec="$(systemctl show -p ExecStart --value 'github-runner@1.service')"
 grep -q -- '/etc/containers/containers.conf.d/50-nested-network.conf' <<<"$unit_exec" || { echo "the unit does not mount the nested network drop-in"; exit 1; }
 # the range of the nested default network is not the host's 10.88.0.0/16, where the runner container sits
 grep -q '^default_subnet = ' /usr/share/github-runner/nested-network.conf || { echo "no default_subnet"; exit 1; }
-! grep -q '10\.88\.' /usr/share/github-runner/nested-network.conf || { echo "the nested range overlaps 10.88.0.0/16"; exit 1; }
+# the setting itself, not the comments, which name the host's range
+! grep -v '^#' /usr/share/github-runner/nested-network.conf | grep -q '10\.88\.' || { echo "the nested range overlaps 10.88.0.0/16"; exit 1; }
 
 echo "--- the unprivileged profile ---"
 profile=/usr/share/github-runner/profiles/unprivileged.conf
