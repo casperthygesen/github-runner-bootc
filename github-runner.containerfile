@@ -41,10 +41,12 @@ COPY system_files/ /
 COPY cosign.pub /usr/share/github-runner/cosign.pub
 
 # github-runner-update.timer drains the runners before it reboots; the stock timer would not.
+# fstrim.timer hands the blocks the guest freed back to a thin-provisioned host disk (KubeVirt passes discard=unmap on every disk).
 # rpm-ostree-countme pings mirrors.fedoraproject.org, which the runners' egress allowlists do not include.
 RUN systemctl disable bootc-fetch-apply-updates.timer || true \
     && systemctl mask bootc-fetch-apply-updates.timer rpm-ostree-countme.timer \
     && systemctl enable chronyd.service NetworkManager.service sshd.service qemu-guest-agent.service \
-        github-runner-image-load.service github-runner-update.timer github-runner-prune.timer
+        github-runner-image-load.service github-runner-update.timer github-runner-prune.timer \
+        fstrim.timer
 
 RUN bootc container lint
