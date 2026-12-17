@@ -32,8 +32,11 @@ run=(sudo podman run --rm --privileged --pull=never --security-opt label=type:un
   -v "$PWD/iso.toml:/config.toml:ro" -v "$PWD/out:/output"
   -v "$cache/store:/store" -v "$cache/rpmmd:/rpmmd")
 if [[ "${ISO_CHECKPOINTS:-}" == 1 ]]; then
-  echo "cached trees:"; sudo find "$cache/store" -maxdepth 2 -printf '%u:%g %p\n' | head -30 || true
-  sudo find "$cache/store" -path '*EFI/BOOT/*' -printf '%U:%G %p\n' 2>/dev/null | head -5 || true
+  # a volume mounted with :U chowns the cached trees to the runner user, and osbuild then cannot copy them into the FAT boot image
+  if sudo find "$cache/store/objects" -mindepth 1 -maxdepth 1 ! -user root 2>/dev/null | grep -q . ; then
+    echo "cached osbuild trees are not owned by root: wiping them" | tee -a "$summary"
+    sudo rm -rf "${cache:?}/store/objects"
+  fi
   # bootc-image-builder cannot checkpoint: it renders the manifest, then osbuild runs here with the pipelines whose input does not
   # change between releases (build, efiboot-tree, anaconda-tree) kept in the store, so a later build skips them
   "${run[@]}" --entrypoint sh "$BIB_IMAGE" -ec '
