@@ -29,7 +29,6 @@ fi
 
 sudo podman pull -q "$IMAGE_FULL:$TAG"
 sudo podman pull -q "$BIB_IMAGE"
-bash .github/scripts/disk-report.sh "pull images"
 
 # bootc-image-builder cannot checkpoint: it renders the manifest, then osbuild runs here with the pipelines whose input does not
 # change between releases (build, efiboot-tree, anaconda-tree) kept in the store, so a later build skips them.
@@ -41,13 +40,7 @@ sudo podman run --rm --privileged --pull=never --security-opt label=type:unconfi
   --entrypoint sh "$BIB_IMAGE" -ec '
     bootc-image-builder manifest "$@" > /tmp/manifest.json
     exec osbuild --store /store --output-directory /output --cache-max-size=20GiB --export bootiso \
-      --checkpoint build --checkpoint efiboot-tree --checkpoint anaconda-tree - < /tmp/manifest.json' sh --type iso --rootfs xfs --config /config.toml --local "$IMAGE_FULL:$TAG" 2>&1 \
-  | while IFS= read -r line; do
-    printf '%s\n' "$line"
-    # a row at the start of every osbuild pipeline: the writes since the previous row are those of the previous pipeline
-    if [[ "$line" == "Pipeline "*:* ]]; then bash .github/scripts/disk-report.sh "start of ${line%%:*}"; fi
-  done
-bash .github/scripts/disk-report.sh "bootc-image-builder"
+      --checkpoint build --checkpoint efiboot-tree --checkpoint anaconda-tree - < /tmp/manifest.json' sh --type iso --rootfs xfs --config /config.toml --local "$IMAGE_FULL:$TAG"
 sudo chown -R "$(id -u):$(id -g)" out
 
 # the container storage is persistent too: drop the layers of the previous image, and the images of older releases of this variant (every

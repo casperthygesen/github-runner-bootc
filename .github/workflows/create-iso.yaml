@@ -139,9 +139,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Disk report (start)
-        run: bash .github/scripts/disk-report.sh "start"
-
       - name: Build the ISO
         run: bash .github/scripts/build-iso.sh
 
@@ -165,7 +162,3 @@ jobs:
           curl --fail --retry 3 --max-time 3600 -T "$file" -H "Authorization: Bearer $FILESERVER_TOKEN" -H "X-Content-SHA256: $sha" \
             "$FILESERVER_URL/v1/files/$name?visibility=private"
           echo "Uploaded \`$name\` from \`$TAG\` (private: publish it on the admin page of the file server)" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Disk report (end)
-        if: always()
-        run: bash .github/scripts/disk-report.sh "end" detail
