@@ -139,6 +139,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Disk report (start)
+        run: bash .github/scripts/disk-report.sh "start"
+
       - name: Build the ISO
         run: | #sh
           set -euo pipefail
@@ -157,12 +160,14 @@ jobs:
           fi
           sudo podman pull -q "$IMAGE_FULL:$TAG"
           sudo podman pull -q "$BIB_IMAGE"
+          bash .github/scripts/disk-report.sh "pull images"
           # /host-dev is the node's live /dev (see the scale set): osbuild needs the loop devices it creates
           sudo podman run --rm --privileged --pull=never --security-opt label=type:unconfined_t \
             -v /var/lib/containers/storage:/var/lib/containers/storage -v /host-dev:/dev -v /run/udev:/run/udev:ro \
             -v "$PWD/iso.toml:/config.toml:ro" -v "$PWD/out:/output" \
             -v "$cache/store:/store" -v "$cache/rpmmd:/rpmmd" \
             "$BIB_IMAGE" --type iso --rootfs xfs --config /config.toml --local "$IMAGE_FULL:$TAG"
+          bash .github/scripts/disk-report.sh "bootc-image-builder"
           sudo chown -R "$(id -u):$(id -g)" out
           # drop the layers of the previous image (the container storage is persistent too)
           sudo podman image prune -f >/dev/null
@@ -194,3 +199,7 @@ jobs:
           curl --fail --retry 3 --max-time 3600 -T "$file" -H "Authorization: Bearer $FILESERVER_TOKEN" -H "X-Content-SHA256: $sha" \
             "$FILESERVER_URL/v1/files/$name?visibility=private"
           echo "Uploaded \`$name\` from \`$TAG\` (private: publish it on the admin page of the file server)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Disk report (end)
+        if: always()
+        run: bash .github/scripts/disk-report.sh "end" detail
