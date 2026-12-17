@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the installer ISO of a published image into ./out/bootiso/install.iso with bootc-image-builder, on the cluster runner (create-iso.yaml).
-# Needs IMAGE_FULL, TAG and BIB_IMAGE; CACHE_LIMIT_GIB (default 25) is the size of the bib cache past which it is trimmed.
+# Needs IMAGE_FULL, TAG and BIB_IMAGE.
 set -euo pipefail
 
 # only a published release becomes the latest ISO: `latest` or a release tag
@@ -11,23 +11,15 @@ gib() { sudo du -sk "$@" 2>/dev/null | awk '{ s += $1 } END { printf "%.1f", s /
 
 # bootc-image-builder's osbuild store (the downloaded installer RPMs and stage results) and RPM metadata live on the
 # runner's persistent volume (/var/cache/bib, see the scale set in talos-gitops), so most of the ~970 RPMs are not
-# downloaded on every build. Without that volume this is just a scratch directory. Trimmed past CACHE_LIMIT_GIB.
+# downloaded on every build. Without that volume this is just a scratch directory. Wipe it past 25 GiB.
 cache=/var/cache/bib
 sudo mkdir -p "$cache/store" "$cache/rpmmd"
-limit=$(( ${CACHE_LIMIT_GIB:-25} * 1024 * 1024 ))
-echo "bib cache before: $(gib "$cache") GiB (downloaded RPMs $(gib "$cache/store/sources") GiB, limit ${CACHE_LIMIT_GIB:-25} GiB)" | tee -a "$summary"
-if [[ "$(sudo du -sk "$cache" | cut -f1)" -gt $limit ]]; then
-  # first everything but the downloaded RPMs (store/sources): they are what a build would fetch again, and they are most of the 967 packages of the installer
-  echo "bib cache over the limit: dropping the stage results and the RPM metadata, keeping the downloaded RPMs" | tee -a "$summary"
-  sudo find "$cache/store" -mindepth 1 -maxdepth 1 ! -name sources -exec rm -rf {} +
-  sudo rm -rf "${cache:?}/rpmmd"
-  echo "bib cache after the first trim: $(gib "$cache") GiB" | tee -a "$summary"
-fi
-if [[ "$(sudo du -sk "$cache" | cut -f1)" -gt $limit ]]; then
-  echo "still over the limit: wiping the RPMs too" | tee -a "$summary"
+echo "bib cache before: $(gib "$cache") GiB (downloaded RPMs $(gib "$cache/store/sources") GiB)" | tee -a "$summary"
+if [[ "$(sudo du -sk "$cache" | cut -f1)" -gt $((25 * 1024 * 1024)) ]]; then
+  echo "bib cache over 25 GiB: wiping it" | tee -a "$summary"
   sudo rm -rf "${cache:?}/store" "${cache:?}/rpmmd"
+  sudo mkdir -p "$cache/store" "$cache/rpmmd"
 fi
-sudo mkdir -p "$cache/store" "$cache/rpmmd"
 
 sudo podman pull -q "$IMAGE_FULL:$TAG"
 sudo podman pull -q "$BIB_IMAGE"

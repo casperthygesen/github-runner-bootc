@@ -21,10 +21,6 @@ on:
         type: choice
         options: [default, offline]
         default: default
-      cache_limit_gib:
-        description: "Size of the bootc-image-builder cache (GiB) past which it is trimmed; a small value tests the trim"
-        type: string
-        default: "25"
   workflow_call:
     inputs:
       tag:
@@ -33,9 +29,6 @@ on:
       variant:
         type: string
         default: default
-      cache_limit_gib:
-        type: string
-        default: "25"
   pull_request:
     types: [labeled]
     branches: [main]
@@ -135,7 +128,6 @@ jobs:
     env:
       IMAGE_FULL: ${{ inputs.variant == 'offline' && format('ghcr.io/{0}/offline-{1}', github.repository_owner, github.event.repository.name) || format('ghcr.io/{0}', github.repository) }}
       TAG: ${{ inputs.tag }}
-      CACHE_LIMIT_GIB: ${{ inputs.cache_limit_gib || '25' }}
       # the runner's environment holds the upload token; the steps of this job do not get it
       FILESERVER_TOKEN: ""
       # the same pin as in `publish`
@@ -183,8 +175,6 @@ jobs:
         run: bash .github/scripts/disk-report.sh "start"
 
       - name: Build the ISO
-        env:
-          CACHE_LIMIT_GIB: ${{ inputs.cache_limit_gib || '25' }}
         run: bash .github/scripts/build-iso.sh
 
       # signed build provenance (Sigstore) for the ISO: `gh attestation verify <iso> -R <repo>`; no ISO is uploaded without it
