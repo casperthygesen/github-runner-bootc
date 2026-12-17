@@ -7,6 +7,7 @@ name: Create ISO
 # and a failed build never touches it. The `iso` PR label instead builds an ISO with an unattended kickstart on a GitHub runner,
 # installs it in QEMU and runs the system tests on the installed disk; the PR image must exist already (labels `push`
 # or `e2e` publish it).
+# A manual run on another branch builds the ISO on the cluster runner without uploading it (job `test-build`), to test changes to the build.
 on:
   workflow_dispatch:
     inputs:
@@ -20,6 +21,10 @@ on:
         type: choice
         options: [default, offline]
         default: default
+      cache_limit_gib:
+        description: "Size of the bootc-image-builder cache (GiB) past which it is trimmed; a small value tests the trim"
+        type: string
+        default: "25"
   workflow_call:
     inputs:
       tag:
@@ -28,6 +33,9 @@ on:
       variant:
         type: string
         default: default
+      cache_limit_gib:
+        type: string
+        default: "25"
   pull_request:
     types: [labeled]
     branches: [main]
@@ -115,6 +123,38 @@ jobs:
         if: ${{ always() && github.event_name == 'pull_request' }}
         run: tests/vm-stop.sh iso && tail -n 100 out/journal/iso.log
 
+  # A manual run on another branch builds the ISO on the cluster runner like `publish` does (the same script, the same cache and container
+  # storage) and keeps it there: no environment, no attestation, no upload. It tests changes to the build and shows the disk report of the VM.
+  test-build:
+    name: Build the ISO on the cluster runner (no upload)
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
+    runs-on: arc-github-runner-bootc-iso
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      IMAGE_FULL: ${{ inputs.variant == 'offline' && format('ghcr.io/{0}/offline-{1}', github.repository_owner, github.event.repository.name) || format('ghcr.io/{0}', github.repository) }}
+      TAG: ${{ inputs.tag }}
+      CACHE_LIMIT_GIB: ${{ inputs.cache_limit_gib || '25' }}
+      # the runner's environment holds the upload token; the steps of this job do not get it
+      FILESERVER_TOKEN: ""
+      # the same pin as in `publish`
+      BIB_IMAGE: quay.io/centos-bootc/bootc-image-builder@sha256:dab86ee6b46dcade411b37f4e70b07d93b6a06da0dbfec6fe89247a220e0d9f8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Disk report (start)
+        run: bash .github/scripts/disk-report.sh "start"
+
+      - name: Build the ISO
+        run: bash .github/scripts/build-iso.sh
+
+      - name: Disk report (end)
+        if: always()
+        run: bash .github/scripts/disk-report.sh "end" detail
+
   # Runs on the cluster runner `arc-github-runner-bootc-iso` of talos-gitops: privileged, with the file server token in its environment
   # (FILESERVER_TOKEN, never a repository secret). Only a manual run on main or a release reaches it, and the protected
   # environment `file-upload` limits it to main. The ISO is built from the published image and uploaded from the same pod.
@@ -143,50 +183,9 @@ jobs:
         run: bash .github/scripts/disk-report.sh "start"
 
       - name: Build the ISO
-        run: | #sh
-          set -euo pipefail
-          # only a published release becomes the latest ISO: `latest` or a release tag
-          [[ "$TAG" == latest || "$TAG" =~ ^latest-[0-9]+\.[0-9]+\.[0-9]+-[0-9]{8}-[0-9]+$ ]] || { echo "::error::tag must be latest or a release tag (latest-<runner version>-<date>-<n>)"; exit 1; }
-          mkdir -p out
-          # bootc-image-builder's osbuild store (the downloaded installer RPMs and stage results) and RPM metadata live on the
-          # runner's persistent volume (/var/cache/bib, see the scale set in talos-gitops), so most of the ~970 RPMs are not
-          # downloaded on every build. Without that volume this is just a scratch directory. Wipe it past 25 GiB.
-          cache=/var/cache/bib
-          sudo mkdir -p "$cache/store" "$cache/rpmmd"
-          limit=$((25 * 1024 * 1024))
-          if [[ "$(sudo du -sk "$cache" | cut -f1)" -gt $limit ]]; then
-            # first everything but the downloaded RPMs (store/sources): they are what a build would fetch again, and they are most of the 967 packages of the installer
-            echo "bib cache over 25 GiB: dropping the stage results and the RPM metadata, keeping the downloaded RPMs"
-            sudo find "$cache/store" -mindepth 1 -maxdepth 1 ! -name sources -exec rm -rf {} +
-            sudo rm -rf "${cache:?}/rpmmd"
-          fi
-          if [[ "$(sudo du -sk "$cache" | cut -f1)" -gt $limit ]]; then
-            echo "still over 25 GiB: wiping the RPMs too"
-            sudo rm -rf "${cache:?}/store" "${cache:?}/rpmmd"
-          fi
-          sudo mkdir -p "$cache/store" "$cache/rpmmd"
-          sudo podman pull -q "$IMAGE_FULL:$TAG"
-          sudo podman pull -q "$BIB_IMAGE"
-          bash .github/scripts/disk-report.sh "pull images"
-          # /host-dev is the node's live /dev (see the scale set): osbuild needs the loop devices it creates
-          sudo podman run --rm --privileged --pull=never --security-opt label=type:unconfined_t \
-            -v /var/lib/containers/storage:/var/lib/containers/storage -v /host-dev:/dev -v /run/udev:/run/udev:ro \
-            -v "$PWD/iso.toml:/config.toml:ro" -v "$PWD/out:/output" \
-            -v "$cache/store:/store" -v "$cache/rpmmd:/rpmmd" \
-            "$BIB_IMAGE" --type iso --rootfs xfs --config /config.toml --local "$IMAGE_FULL:$TAG"
-          bash .github/scripts/disk-report.sh "bootc-image-builder"
-          sudo chown -R "$(id -u):$(id -g)" out
-          # the container storage is persistent too: drop the layers of the previous image, and the images of older releases of this variant (every
-          # release has its own tag; the next release shares most layers with this one, so this one stays)
-          sudo podman image prune -f >/dev/null
-          sudo podman images --format '{{.Repository}}:{{.Tag}}' "$IMAGE_FULL" | grep -vxF "$IMAGE_FULL:$TAG" | xargs -r sudo podman rmi >/dev/null 2>&1 || true
-          echo "bib cache: $(sudo du -sh "$cache" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
-          ls -l out/bootiso/install.iso
-          {
-            echo "ISO is $(( $(stat -c %s out/bootiso/install.iso) / 1048576 )) MiB"
-            echo
-            echo "SHA-256: \`$(sha256sum out/bootiso/install.iso | cut -d' ' -f1)\`"
-          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          CACHE_LIMIT_GIB: ${{ inputs.cache_limit_gib || '25' }}
+        run: bash .github/scripts/build-iso.sh
 
       # signed build provenance (Sigstore) for the ISO: `gh attestation verify <iso> -R <repo>`; no ISO is uploaded without it
       - name: Attest the ISO
