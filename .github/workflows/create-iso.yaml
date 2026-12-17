@@ -153,11 +153,18 @@ jobs:
           # downloaded on every build. Without that volume this is just a scratch directory. Wipe it past 25 GiB.
           cache=/var/cache/bib
           sudo mkdir -p "$cache/store" "$cache/rpmmd"
-          if [[ "$(sudo du -sk "$cache" | cut -f1)" -gt $((25 * 1024 * 1024)) ]]; then
-            echo "bib cache over 25 GiB: wiping it"
-            sudo rm -rf "${cache:?}/store" "${cache:?}/rpmmd"
-            sudo mkdir -p "$cache/store" "$cache/rpmmd"
+          limit=$((25 * 1024 * 1024))
+          if [[ "$(sudo du -sk "$cache" | cut -f1)" -gt $limit ]]; then
+            # first everything but the downloaded RPMs (store/sources): they are what a build would fetch again, and they are most of the 967 packages of the installer
+            echo "bib cache over 25 GiB: dropping the stage results and the RPM metadata, keeping the downloaded RPMs"
+            sudo find "$cache/store" -mindepth 1 -maxdepth 1 ! -name sources -exec rm -rf {} +
+            sudo rm -rf "${cache:?}/rpmmd"
           fi
+          if [[ "$(sudo du -sk "$cache" | cut -f1)" -gt $limit ]]; then
+            echo "still over 25 GiB: wiping the RPMs too"
+            sudo rm -rf "${cache:?}/store" "${cache:?}/rpmmd"
+          fi
+          sudo mkdir -p "$cache/store" "$cache/rpmmd"
           sudo podman pull -q "$IMAGE_FULL:$TAG"
           sudo podman pull -q "$BIB_IMAGE"
           bash .github/scripts/disk-report.sh "pull images"
@@ -169,8 +176,10 @@ jobs:
             "$BIB_IMAGE" --type iso --rootfs xfs --config /config.toml --local "$IMAGE_FULL:$TAG"
           bash .github/scripts/disk-report.sh "bootc-image-builder"
           sudo chown -R "$(id -u):$(id -g)" out
-          # drop the layers of the previous image (the container storage is persistent too)
+          # the container storage is persistent too: drop the layers of the previous image, and the images of older releases of this variant (every
+          # release has its own tag; the next release shares most layers with this one, so this one stays)
           sudo podman image prune -f >/dev/null
+          sudo podman images --format '{{.Repository}}:{{.Tag}}' "$IMAGE_FULL" | grep -vxF "$IMAGE_FULL:$TAG" | xargs -r sudo podman rmi >/dev/null 2>&1 || true
           echo "bib cache: $(sudo du -sh "$cache" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
           ls -l out/bootiso/install.iso
           {
