@@ -26,11 +26,21 @@ sudo podman pull -q "$BIB_IMAGE"
 bash .github/scripts/disk-report.sh "pull images"
 
 # /host-dev is the node's live /dev (see the scale set): osbuild needs the loop devices it creates
-sudo podman run --rm --privileged --pull=never --security-opt label=type:unconfined_t \
-  -v /var/lib/containers/storage:/var/lib/containers/storage -v /host-dev:/dev -v /run/udev:/run/udev:ro \
-  -v "$PWD/iso.toml:/config.toml:ro" -v "$PWD/out:/output" \
-  -v "$cache/store:/store" -v "$cache/rpmmd:/rpmmd" \
-  "$BIB_IMAGE" --type iso --rootfs xfs --config /config.toml --local "$IMAGE_FULL:$TAG" 2>&1 \
+args=(--type iso --rootfs xfs --config /config.toml --local "$IMAGE_FULL:$TAG")
+run=(sudo podman run --rm --privileged --pull=never --security-opt label=type:unconfined_t
+  -v /var/lib/containers/storage:/var/lib/containers/storage -v /host-dev:/dev -v /run/udev:/run/udev:ro
+  -v "$PWD/iso.toml:/config.toml:ro" -v "$PWD/out:/output"
+  -v "$cache/store:/store" -v "$cache/rpmmd:/rpmmd")
+if [[ "${ISO_CHECKPOINTS:-}" == 1 ]]; then
+  # bootc-image-builder cannot checkpoint: it renders the manifest, then osbuild runs here with the pipelines whose input does not
+  # change between releases (build, efiboot-tree, anaconda-tree) kept in the store, so a later build skips them
+  "${run[@]}" --entrypoint sh "$BIB_IMAGE" -ec '
+    bootc-image-builder manifest "$@" > /tmp/manifest.json
+    exec osbuild --store /store --output-directory /output --cache-max-size=20GiB --export bootiso \
+      --checkpoint build --checkpoint efiboot-tree --checkpoint anaconda-tree - < /tmp/manifest.json' sh "${args[@]}" 2>&1
+else
+  "${run[@]}" "$BIB_IMAGE" "${args[@]}" 2>&1
+fi \
   | while IFS= read -r line; do
     printf '%s\n' "$line"
     # a row at the start of every osbuild pipeline: the writes since the previous row are those of the previous pipeline
