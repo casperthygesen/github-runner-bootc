@@ -32,7 +32,8 @@ run=(sudo podman run --rm --privileged --pull=never --security-opt label=type:un
   -v "$PWD/iso.toml:/config.toml:ro" -v "$PWD/out:/output"
   -v "$cache/store:/store" -v "$cache/rpmmd:/rpmmd")
 if [[ "${ISO_CHECKPOINTS:-}" == 1 ]]; then
-  echo "cached trees:"; sudo ls -ln "$cache/store/refs" | head; sudo ls -lnd "$cache"/store/refs/*/data/tree/EFI/BOOT/* 2>&1 | head -5; sudo stat -c '%u:%g %n' "$cache"/store/objects/*/data/tree 2>&1 | head
+  echo "cached trees:"; sudo find "$cache/store" -maxdepth 2 -printf '%u:%g %p\n' | head -30 || true
+  sudo find "$cache/store" -path '*EFI/BOOT/*' -printf '%U:%G %p\n' 2>/dev/null | head -5 || true
   # bootc-image-builder cannot checkpoint: it renders the manifest, then osbuild runs here with the pipelines whose input does not
   # change between releases (build, efiboot-tree, anaconda-tree) kept in the store, so a later build skips them
   "${run[@]}" --entrypoint sh "$BIB_IMAGE" -ec '
