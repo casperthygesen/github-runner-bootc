@@ -30,7 +30,12 @@ sudo podman run --rm --privileged --pull=never --security-opt label=type:unconfi
   -v /var/lib/containers/storage:/var/lib/containers/storage -v /host-dev:/dev -v /run/udev:/run/udev:ro \
   -v "$PWD/iso.toml:/config.toml:ro" -v "$PWD/out:/output" \
   -v "$cache/store:/store" -v "$cache/rpmmd:/rpmmd" \
-  "$BIB_IMAGE" --type iso --rootfs xfs --config /config.toml --local "$IMAGE_FULL:$TAG"
+  "$BIB_IMAGE" --type iso --rootfs xfs --config /config.toml --local "$IMAGE_FULL:$TAG" 2>&1 \
+  | while IFS= read -r line; do
+    printf '%s\n' "$line"
+    # a row at the start of every osbuild pipeline: the writes since the previous row are those of the previous pipeline
+    if [[ "$line" == "Pipeline "*:* ]]; then bash .github/scripts/disk-report.sh "start of ${line%%:*}"; fi
+  done
 bash .github/scripts/disk-report.sh "bootc-image-builder"
 sudo chown -R "$(id -u):$(id -g)" out
 
