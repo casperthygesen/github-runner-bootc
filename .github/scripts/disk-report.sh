@@ -15,10 +15,12 @@ gib() { awk -v b="$1" 'BEGIN { printf "%.1f", b / 2^30 }'; }
 written=$(( $(awk '$3 ~ /^vd[a-z]+$/ { s += $10 } END { print s + 0 }' /proc/diskstats) * 512 ))
 read -r used avail < <(df --output=used,avail -B1 /var/lib/containers/storage | tail -1)
 
-if [[ ! -f "${state}.start" ]]; then
-  echo "${written}" > "${state}.start"
-  echo "${written}" > "${state}.prev"
+[[ -f "${state}.start" ]] || { echo "${written}" > "${state}.start"; echo "${written}" > "${state}.prev"; }
+# every step has its own summary file: each one gets the table header
+if [[ "$(cat "${state}.header" 2>/dev/null)" != "${summary}" ]]; then
+  echo "${summary}" > "${state}.header"
   {
+    echo ""
     echo "### Disk writes of the guest: ${GITHUB_JOB}"
     echo ""
     echo "| Step | Written since previous (GiB) | Written since start (GiB) | Container storage used (GiB) | Free (GiB) |"
