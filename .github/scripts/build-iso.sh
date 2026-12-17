@@ -8,32 +8,32 @@ set -euo pipefail
 mkdir -p out
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 gib() { sudo du -sk "$@" 2>/dev/null | awk '{ s += $1 } END { printf "%.1f", s / 1048576 }'; }
+cache_line() { echo "bib cache $1: $(gib "$cache") GiB (downloaded RPMs $(gib "$cache/store/sources") GiB)" | tee -a "$summary"; }
 
-# bootc-image-builder's osbuild store (the downloaded installer RPMs and stage results) and RPM metadata live on the
+# bootc-image-builder's osbuild store (the downloaded installer RPMs and the checkpointed pipelines) and RPM metadata live on the
 # runner's persistent volume (/var/cache/bib, see the scale set in talos-gitops), so most of the ~970 RPMs are not
 # downloaded on every build. Without that volume this is just a scratch directory. Wipe it past 25 GiB.
 cache=/var/cache/bib
 sudo mkdir -p "$cache/store" "$cache/rpmmd"
-echo "bib cache before: $(gib "$cache") GiB (downloaded RPMs $(gib "$cache/store/sources") GiB)" | tee -a "$summary"
+cache_line before
 if [[ "$(sudo du -sk "$cache" | cut -f1)" -gt $((25 * 1024 * 1024)) ]]; then
   echo "bib cache over 25 GiB: wiping it" | tee -a "$summary"
   sudo rm -rf "${cache:?}/store" "${cache:?}/rpmmd"
   sudo mkdir -p "$cache/store" "$cache/rpmmd"
+fi
+# a volume mounted with :U chowns the cached trees to the runner user, and osbuild then cannot copy them into the FAT boot image
+if sudo find "$cache/store/objects" -mindepth 1 -maxdepth 1 ! -user root 2>/dev/null | grep -q .; then
+  echo "cached osbuild trees are not owned by root: wiping them" | tee -a "$summary"
+  sudo rm -rf "${cache:?}/store/objects"
 fi
 
 sudo podman pull -q "$IMAGE_FULL:$TAG"
 sudo podman pull -q "$BIB_IMAGE"
 bash .github/scripts/disk-report.sh "pull images"
 
-# /host-dev is the node's live /dev (see the scale set): osbuild needs the loop devices it creates
-args=(--type iso --rootfs xfs --config /config.toml --local "$IMAGE_FULL:$TAG")
-# a volume mounted with :U chowns the cached trees to the runner user, and osbuild then cannot copy them into the FAT boot image
-if sudo find "$cache/store/objects" -mindepth 1 -maxdepth 1 ! -user root 2>/dev/null | grep -q .; then
-  echo "cached osbuild trees are not owned by root: wiping them" | tee -a "$summary"
-  sudo rm -rf "${cache:?}/store/objects"
-fi
 # bootc-image-builder cannot checkpoint: it renders the manifest, then osbuild runs here with the pipelines whose input does not
-# change between releases (build, efiboot-tree, anaconda-tree) kept in the store, so a later build skips them
+# change between releases (build, efiboot-tree, anaconda-tree) kept in the store, so a later build skips them.
+# /host-dev is the node's live /dev (see the scale set): osbuild needs the loop devices it creates.
 sudo podman run --rm --privileged --pull=never --security-opt label=type:unconfined_t \
   -v /var/lib/containers/storage:/var/lib/containers/storage -v /host-dev:/dev -v /run/udev:/run/udev:ro \
   -v "$PWD/iso.toml:/config.toml:ro" -v "$PWD/out:/output" \
@@ -41,7 +41,7 @@ sudo podman run --rm --privileged --pull=never --security-opt label=type:unconfi
   --entrypoint sh "$BIB_IMAGE" -ec '
     bootc-image-builder manifest "$@" > /tmp/manifest.json
     exec osbuild --store /store --output-directory /output --cache-max-size=20GiB --export bootiso \
-      --checkpoint build --checkpoint efiboot-tree --checkpoint anaconda-tree - < /tmp/manifest.json' sh "${args[@]}" 2>&1 \
+      --checkpoint build --checkpoint efiboot-tree --checkpoint anaconda-tree - < /tmp/manifest.json' sh --type iso --rootfs xfs --config /config.toml --local "$IMAGE_FULL:$TAG" 2>&1 \
   | while IFS= read -r line; do
     printf '%s\n' "$line"
     # a row at the start of every osbuild pipeline: the writes since the previous row are those of the previous pipeline
@@ -52,15 +52,13 @@ sudo chown -R "$(id -u):$(id -g)" out
 
 # the container storage is persistent too: drop the layers of the previous image, and the images of older releases of this variant (every
 # release has its own tag; the next release shares most layers with this one, so this one stays)
-images() { sudo podman images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep -E 'github-runner-bootc|bootc-image-builder' || true; }
-echo "images before the cleanup: $(images | wc -l)" | tee -a "$summary"
-images
+images() { sudo podman images --format '{{.Repository}}' | grep -cE 'github-runner-bootc|bootc-image-builder' || true; }
+echo "images before the cleanup: $(images)" | tee -a "$summary"
 sudo podman image prune -f >/dev/null
 sudo podman images --format '{{.Repository}}:{{.Tag}}' "$IMAGE_FULL" | grep -vxF "$IMAGE_FULL:$TAG" | xargs -r sudo podman rmi >/dev/null 2>&1 || true
-echo "images after the cleanup: $(images | wc -l)" | tee -a "$summary"
-images
+echo "images after the cleanup: $(images)" | tee -a "$summary"
 
-echo "bib cache after: $(gib "$cache") GiB (downloaded RPMs $(gib "$cache/store/sources") GiB)" | tee -a "$summary"
+cache_line after
 ls -l out/bootiso/install.iso
 {
   echo "ISO is $(( $(stat -c %s out/bootiso/install.iso) / 1048576 )) MiB"
