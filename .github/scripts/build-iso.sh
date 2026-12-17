@@ -27,25 +27,21 @@ bash .github/scripts/disk-report.sh "pull images"
 
 # /host-dev is the node's live /dev (see the scale set): osbuild needs the loop devices it creates
 args=(--type iso --rootfs xfs --config /config.toml --local "$IMAGE_FULL:$TAG")
-run=(sudo podman run --rm --privileged --pull=never --security-opt label=type:unconfined_t
-  -v /var/lib/containers/storage:/var/lib/containers/storage -v /host-dev:/dev -v /run/udev:/run/udev:ro
-  -v "$PWD/iso.toml:/config.toml:ro" -v "$PWD/out:/output"
-  -v "$cache/store:/store" -v "$cache/rpmmd:/rpmmd")
-if [[ "${ISO_CHECKPOINTS:-}" == 1 ]]; then
-  # a volume mounted with :U chowns the cached trees to the runner user, and osbuild then cannot copy them into the FAT boot image
-  if sudo find "$cache/store/objects" -mindepth 1 -maxdepth 1 ! -user root 2>/dev/null | grep -q . ; then
-    echo "cached osbuild trees are not owned by root: wiping them" | tee -a "$summary"
-    sudo rm -rf "${cache:?}/store/objects"
-  fi
-  # bootc-image-builder cannot checkpoint: it renders the manifest, then osbuild runs here with the pipelines whose input does not
-  # change between releases (build, efiboot-tree, anaconda-tree) kept in the store, so a later build skips them
-  "${run[@]}" --entrypoint sh "$BIB_IMAGE" -ec '
+# a volume mounted with :U chowns the cached trees to the runner user, and osbuild then cannot copy them into the FAT boot image
+if sudo find "$cache/store/objects" -mindepth 1 -maxdepth 1 ! -user root 2>/dev/null | grep -q .; then
+  echo "cached osbuild trees are not owned by root: wiping them" | tee -a "$summary"
+  sudo rm -rf "${cache:?}/store/objects"
+fi
+# bootc-image-builder cannot checkpoint: it renders the manifest, then osbuild runs here with the pipelines whose input does not
+# change between releases (build, efiboot-tree, anaconda-tree) kept in the store, so a later build skips them
+sudo podman run --rm --privileged --pull=never --security-opt label=type:unconfined_t \
+  -v /var/lib/containers/storage:/var/lib/containers/storage -v /host-dev:/dev -v /run/udev:/run/udev:ro \
+  -v "$PWD/iso.toml:/config.toml:ro" -v "$PWD/out:/output" \
+  -v "$cache/store:/store" -v "$cache/rpmmd:/rpmmd" \
+  --entrypoint sh "$BIB_IMAGE" -ec '
     bootc-image-builder manifest "$@" > /tmp/manifest.json
     exec osbuild --store /store --output-directory /output --cache-max-size=20GiB --export bootiso \
-      --checkpoint build --checkpoint efiboot-tree --checkpoint anaconda-tree - < /tmp/manifest.json' sh "${args[@]}" 2>&1
-else
-  "${run[@]}" "$BIB_IMAGE" "${args[@]}" 2>&1
-fi \
+      --checkpoint build --checkpoint efiboot-tree --checkpoint anaconda-tree - < /tmp/manifest.json' sh "${args[@]}" 2>&1 \
   | while IFS= read -r line; do
     printf '%s\n' "$line"
     # a row at the start of every osbuild pipeline: the writes since the previous row are those of the previous pipeline

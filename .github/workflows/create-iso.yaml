@@ -7,7 +7,6 @@ name: Create ISO
 # and a failed build never touches it. The `iso` PR label instead builds an ISO with an unattended kickstart on a GitHub runner,
 # installs it in QEMU and runs the system tests on the installed disk; the PR image must exist already (labels `push`
 # or `e2e` publish it).
-# A manual run on another branch builds the ISO on the cluster runner without uploading it (job `test-build`), to test changes to the build.
 on:
   workflow_dispatch:
     inputs:
@@ -115,38 +114,6 @@ jobs:
       - name: Save the journal and stop the VM
         if: ${{ always() && github.event_name == 'pull_request' }}
         run: tests/vm-stop.sh iso && tail -n 100 out/journal/iso.log
-
-  # A manual run on another branch builds the ISO on the cluster runner like `publish` does (the same script, the same cache and container
-  # storage) and keeps it there: no environment, no attestation, no upload. It tests changes to the build and shows the disk report of the VM.
-  test-build:
-    name: Build the ISO on the cluster runner (no upload)
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
-    runs-on: arc-github-runner-bootc-iso
-    timeout-minutes: 90
-    permissions:
-      contents: read
-    env:
-      IMAGE_FULL: ${{ inputs.variant == 'offline' && format('ghcr.io/{0}/offline-{1}', github.repository_owner, github.event.repository.name) || format('ghcr.io/{0}', github.repository) }}
-      TAG: ${{ inputs.tag }}
-      # the runner's environment holds the upload token; the steps of this job do not get it
-      FILESERVER_TOKEN: ""
-      # the same pin as in `publish`
-      BIB_IMAGE: quay.io/centos-bootc/bootc-image-builder@sha256:dab86ee6b46dcade411b37f4e70b07d93b6a06da0dbfec6fe89247a220e0d9f8
-      ISO_CHECKPOINTS: "1"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Disk report (start)
-        run: bash .github/scripts/disk-report.sh "start"
-
-      - name: Build the ISO
-        run: bash .github/scripts/build-iso.sh
-
-      - name: Disk report (end)
-        if: always()
-        run: bash .github/scripts/disk-report.sh "end" detail
 
   # Runs on the cluster runner `arc-github-runner-bootc-iso` of talos-gitops: privileged, with the file server token in its environment
   # (FILESERVER_TOKEN, never a repository secret). Only a manual run on main or a release reaches it, and the protected
