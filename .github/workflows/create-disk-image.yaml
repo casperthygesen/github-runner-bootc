@@ -104,10 +104,10 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # Only this job holds the fileserver token (FILESERVER_TOKEN is in the environment of the runner pod, never a repository
-  # secret), and it runs nothing but curl on the file the job above built. It is limited to a manual run on main and to
-  # the protected environment `file-upload`. The runner is the talos-gitops scale set `arc-github-runner-bootc-upload`: the upload API
-  # is cluster-internal. The file is served from the public download host (Cloudflare R2).
+  # Only this job reaches the fileserver, and it runs nothing but curl on the file the job above built. It is limited to a manual run on
+  # main and to the protected environment `file-upload`. The runner is the talos-gitops scale set `arc-github-runner-bootc-upload`: a
+  # sidecar of the pod (FILESERVER_URL) adds the pod's SPIRE identity to the call, so the job holds no token. The file is served from the
+  # public download host (Cloudflare R2).
   upload:
     name: Upload to the file server
     needs: disk
@@ -128,12 +128,11 @@ jobs:
         run: | #sh
           set -euo pipefail
           [[ "$TAG" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "::error::bad tag"; exit 1; }
-          echo "::add-mask::$FILESERVER_TOKEN"
-          # in-cluster Service of the file server; the scale set sets it, this is the same address as a fallback
-          FILESERVER_URL="${FILESERVER_URL:-http://fileserver-upload.fileserver-system.svc:8082}"
+          # the sidecar of the runner pod (the scale set sets it)
+          : "${FILESERVER_URL:?}"
           file="$(ls out/*)"
           name="github-runner-${TAG}-$(date -u +%Y%m%d).raw.zst"
-          curl --fail --retry 3 --max-time 3600 -T "$file" -H "Authorization: Bearer $FILESERVER_TOKEN" \
+          curl --fail --retry 3 --max-time 3600 -T "$file" \
             -H "X-Content-SHA256: $(sha256sum "$file" | cut -d' ' -f1)" \
             "$FILESERVER_URL/v1/files/$name?visibility=private"
           echo "Uploaded \`$name\` (private: publish it on the admin page of the file server)" >> "$GITHUB_STEP_SUMMARY"
