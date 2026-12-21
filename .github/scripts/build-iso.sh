@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the installer ISO of a published image into ./out/bootiso/install.iso with bootc-image-builder, on the cluster runner (create-iso.yaml).
+# Builds the installer ISO of a published image into ./out/bootiso/install.iso with bootc-image-builder, on the runner VM bootc-iso-runner-vm of talos-gitops (create-iso.yaml).
 # Needs IMAGE_FULL, TAG and BIB_IMAGE.
 set -euo pipefail
 
@@ -11,7 +11,7 @@ gib() { sudo du -sk "$@" 2>/dev/null | awk '{ s += $1 } END { printf "%.1f", s /
 cache_line() { echo "bib cache $1: $(gib "$cache") GiB (downloaded RPMs $(gib "$cache/store/sources") GiB)" | tee -a "$summary"; }
 
 # bootc-image-builder's osbuild store (the downloaded installer RPMs and the checkpointed pipelines) and RPM metadata live on the
-# runner's persistent volume (/var/cache/bib, see the scale set in talos-gitops), so most of the ~970 RPMs are not
+# runner's persistent volume (/var/cache/bib, a named volume of the runner unit in the VM), so most of the ~970 RPMs are not
 # downloaded on every build. Without that volume this is just a scratch directory. Wipe it past 25 GiB.
 cache=/var/cache/bib
 sudo mkdir -p "$cache/store" "$cache/rpmmd"
@@ -32,7 +32,7 @@ sudo podman pull -q "$BIB_IMAGE"
 
 # bootc-image-builder cannot checkpoint: it renders the manifest, then osbuild runs here with the pipelines whose input does not
 # change between releases (build, efiboot-tree, anaconda-tree) kept in the store, so a later build skips them.
-# /host-dev is the node's live /dev (see the scale set): osbuild needs the loop devices it creates.
+# /host-dev is the guest's live /dev (the runner unit mounts it): osbuild needs the loop devices it creates.
 sudo podman run --rm --privileged --pull=never --security-opt label=type:unconfined_t \
   -v /var/lib/containers/storage:/var/lib/containers/storage -v /host-dev:/dev -v /run/udev:/run/udev:ro \
   -v "$PWD/iso.toml:/config.toml:ro" -v "$PWD/out:/output" \

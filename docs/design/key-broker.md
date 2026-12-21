@@ -7,7 +7,7 @@ Status: **proposal, not implemented.** Tracked in [#38](https://github.com/caspe
 Every host stores the GitHub App private key (encrypted at rest since #78, but a job is root on the host and can decrypt it).
 The key never expires and mints installation tokens at will. With `--scope repo:` the App needs **Administration: read and
 write**, so a stolen key can change repository settings, remove branch protection, add deploy keys or delete the repository.
-The same key is also in the cluster Secret of the two scale sets (see #38).
+The same key is also in the cluster Secret `github-app-auth`: the upload scale set reads it and the ISO runner VM gets it as a disk (see #38).
 
 ## Goal
 
