@@ -1,7 +1,7 @@
 name: Create ISO
 
 # Builds an installer ISO of a published image with bootc-image-builder. A manual run on main and the release in
-# build.yaml (which calls this workflow) build it on the cluster runner `arc-github-runner-bootc-iso` (talos-gitops) and upload it from
+# build.yaml (which calls this workflow) build it on the runner VM `bootc-iso-runner-vm` (talos-gitops, label `arc-github-runner-bootc-iso`) and upload it from
 # there to the file server (a private upload; a person publishes it on the admin page, then Cloudflare R2 serves it), so the 5 GiB ISO is never downloaded. The file server only
 # ever holds `github-runner-bootc-latest.iso` and `github-runner-offline-bootc-latest.iso`: each release replaces its own (atomically),
 # and a failed build never touches it. The `iso` PR label instead builds an ISO with an unattended kickstart on a GitHub runner,
@@ -115,9 +115,9 @@ jobs:
         if: ${{ always() && github.event_name == 'pull_request' }}
         run: tests/vm-stop.sh iso && tail -n 100 out/journal/iso.log
 
-  # Runs on the cluster runner `arc-github-runner-bootc-iso` of talos-gitops: privileged, with the file server token in its environment
+  # Runs on the privileged runner VM `bootc-iso-runner-vm` of talos-gitops (label `arc-github-runner-bootc-iso`), with the file server token in its environment
   # (FILESERVER_TOKEN, never a repository secret). Only a manual run on main or a release reaches it, and the protected
-  # environment `file-upload` limits it to main. The ISO is built from the published image and uploaded from the same pod.
+  # environment `file-upload` limits it to main. The ISO is built from the published image and uploaded from the same VM.
   publish:
     name: Build and upload the ISO
     if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
@@ -146,7 +146,7 @@ jobs:
           [[ "$TAG" == latest || "$TAG" =~ ^latest-[0-9]+\.[0-9]+\.[0-9]+-[0-9]{8}-[0-9]+$ ]] || { echo "::error::tag must be latest or a release tag (latest-<runner version>-<date>-<n>)"; exit 1; }
           mkdir -p out
           # bootc-image-builder's osbuild store (the downloaded installer RPMs and stage results) and RPM metadata live on the
-          # runner's persistent volume (/var/cache/bib, see the scale set in talos-gitops), so most of the ~970 RPMs are not
+          # runner's persistent volume (/var/cache/bib, see bootc-iso-runner-vm in talos-gitops), so most of the ~970 RPMs are not
           # downloaded on every build. Without that volume this is just a scratch directory. Wipe it past 25 GiB.
           cache=/var/cache/bib
           sudo mkdir -p "$cache/store" "$cache/rpmmd"
@@ -184,7 +184,7 @@ jobs:
         run: | #sh
           set -euo pipefail
           echo "::add-mask::$FILESERVER_TOKEN"
-          # in-cluster Service of the file server; the scale set sets it, this is the same address as a fallback
+          # the runner's environment sets it (the VM dials the LAN address of the file server); this in-cluster Service is only a fallback
           FILESERVER_URL="${FILESERVER_URL:-http://fileserver-upload.fileserver-system.svc:8082}"
           file=out/bootiso/install.iso
           # the default image keeps the plain name; the offline image has `offline` in it
