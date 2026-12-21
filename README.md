@@ -122,7 +122,7 @@ Both images are public, so you can build the disk instead of downloading one. Yo
 
 This is how `create-disk-image.yaml` builds it. An installer ISO (experimental, see #20) is built by `create-iso.yaml` with
 [bootc-image-builder](https://github.com/osbuild/image-builder) and `iso.toml`: `--type iso --rootfs xfs --config iso.toml`;
-every release builds it on a cluster runner and uploads it to the stable URLs above.
+every release builds it on a runner VM of the cluster and uploads it to the stable URLs above.
 
 ## Versions
 

@@ -12,7 +12,7 @@ RUN dnf -y install --setopt=install_weak_deps=False \
 
 # Fedora 45 keeps its repositories in /usr/share/dnf5/repos.d; bootc-image-builder reads /etc/yum.repos.d. The copies are pinned
 # to one mirror instead of the metalink (only the [fedora] and [updates] sections, the rest of the files stays Fedora's, GPG keys
-# included): the cluster runner that builds the ISO only reaches this host (the egress policy of talos-gitops allows it, and
+# included): the runner VM that builds the ISO only reaches this host (the egress policy of talos-gitops allows it, and
 # the homeserver-bootc Containerfiles pin the same one). Keep the two in step.
 ARG FEDORA_MIRROR=https://mirrors.dotsrc.org/fedora
 RUN cp /usr/share/dnf5/repos.d/fedora.repo /usr/share/dnf5/repos.d/fedora-updates.repo /etc/yum.repos.d/ \
