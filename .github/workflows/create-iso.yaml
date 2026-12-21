@@ -115,9 +115,10 @@ jobs:
         if: ${{ always() && github.event_name == 'pull_request' }}
         run: tests/vm-stop.sh iso && tail -n 100 out/journal/iso.log
 
-  # Runs on the cluster runner `arc-github-runner-bootc-iso` of talos-gitops: privileged, with the file server token in its environment
-  # (FILESERVER_TOKEN, never a repository secret). Only a manual run on main or a release reaches it, and the protected
-  # environment `file-upload` limits it to main. The ISO is built from the published image and uploaded from the same pod.
+  # Runs on the runner VM `arc-github-runner-bootc-iso` of talos-gitops: privileged, with the client certificate of the file server in its
+  # environment (FILESERVER_CLIENT_CERT and FILESERVER_CLIENT_KEY, never a repository secret). Only a manual run on main or a release
+  # reaches it, and the protected environment `file-upload` limits it to main. The ISO is built from the published image and uploaded
+  # from the same VM.
   publish:
     name: Build and upload the ISO
     if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
@@ -151,14 +152,13 @@ jobs:
       - name: Upload to the file server
         run: | #sh
           set -euo pipefail
-          echo "::add-mask::$FILESERVER_TOKEN"
-          # in-cluster Service of the file server; the scale set sets it, this is the same address as a fallback
-          FILESERVER_URL="${FILESERVER_URL:-http://fileserver-upload.fileserver-system.svc:8082}"
+          # mTLS address and client certificate of the VM (the site drop-in sets them); the server certificate is trusted through the CA bundle of the VM
+          : "${FILESERVER_MTLS_URL:?}" "${FILESERVER_CLIENT_CERT:?}" "${FILESERVER_CLIENT_KEY:?}"
           file=out/bootiso/install.iso
           # the default image keeps the plain name; the offline image has `offline` in it
           name=github-runner-bootc-latest.iso; [[ "$VARIANT" == offline ]] && name=github-runner-offline-bootc-latest.iso
           sha="$(sha256sum "$file" | cut -d' ' -f1)"
           # the same name replaces the file, written atomically on the server
-          curl --fail --retry 3 --max-time 3600 -T "$file" -H "Authorization: Bearer $FILESERVER_TOKEN" -H "X-Content-SHA256: $sha" \
-            "$FILESERVER_URL/v1/files/$name?visibility=private"
+          curl --fail --retry 3 --max-time 3600 -T "$file" --cert "$FILESERVER_CLIENT_CERT" --key "$FILESERVER_CLIENT_KEY" -H "X-Content-SHA256: $sha" \
+            "$FILESERVER_MTLS_URL/v1/files/$name?visibility=private"
           echo "Uploaded \`$name\` from \`$TAG\` (private: publish it on the admin page of the file server)" >> "$GITHUB_STEP_SUMMARY"
