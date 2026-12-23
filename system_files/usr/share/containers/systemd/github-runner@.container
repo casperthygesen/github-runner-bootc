@@ -32,6 +32,9 @@ Environment=RUNNER_UPDATE_CA_CERTS=1
 # The container runs dockerd (see /entrypoint) and jobs run bootc installs, so it needs a privileged container: a job is root on
 # this host (see the README).
 PodmanArgs=--privileged --pids-limit=8192
+# crun starts the container's process in the child cgroup `init`. cgroup v2 gives controllers to child cgroups only while the parent has
+# no processes of its own, so without this a nested container has no memory limit and systemd in one (a kind node) does not start.
+Annotation=run.oci.delegate-cgroup=init
 
 # _work is the only volume in the home: podman creates the missing parents of a mount point as root, so a volume deeper in
 # the home would leave the runner user unable to write ~/.local or ~/.cache

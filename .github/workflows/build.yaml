@@ -585,6 +585,9 @@ jobs:
       - name: Docker works inside the runner
         run: docker run --rm hello-world
 
+      - name: Nested containers get the cgroup controllers
+        run: test "$(docker run --rm --memory=64m alpine:3 cat /sys/fs/cgroup/memory.max)" = 67108864
+
       - name: Containers have a network
         run: docker run --rm alpine:3 wget -q --spider https://github.com
 
