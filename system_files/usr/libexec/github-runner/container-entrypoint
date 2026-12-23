@@ -8,23 +8,6 @@ set -euo pipefail
 # the unprivileged profile cannot run dockerd (it needs root on the host): jobs run without Docker
 [[ "${GITHUB_RUNNER_PROFILE:-}" == unprivileged ]] && exec ${RUNNER_COMMAND:+"$RUNNER_COMMAND"} /home/runner/run.sh
 
-# cgroup v2 allows controllers in a child cgroup only while the cgroup has no processes of its own, so the processes of this container
-# move into a child cgroup and the controllers are then handed to the children (the step of docker:dind). Without it a nested
-# podman fails with "controller `pids` is not available", and dockerd makes its cgroup a threaded one, in which systemd (a kind node)
-# does not start.
-if [[ -f /sys/fs/cgroup/cgroup.controllers ]]; then
-    # retried, because a process can start or exit during the move; all controllers in one write, so that it is all or none
-    sudo -n bash -c '
-        cd /sys/fs/cgroup && mkdir -p init
-        for _ in {1..20}; do
-            for pid in $(<cgroup.procs); do echo "$pid" > init/cgroup.procs || true; done 2>/dev/null
-            sed "s/[^ ]*/+&/g" cgroup.controllers > cgroup.subtree_control && exit 0
-            sleep 0.1
-        done
-        exit 1
-    ' || echo "cgroup delegation failed; nested containers may not start" >&2
-fi
-
 # An image without dockerd (a podman-based runner image) runs jobs that use podman, also nested ones (bootc-image-builder).
 if ! command -v dockerd >/dev/null; then
     # podman rejects an XDG_RUNTIME_DIR that its user does not own, and a fresh one is root-owned

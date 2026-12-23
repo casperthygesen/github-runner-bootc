@@ -129,8 +129,8 @@ every release builds it on a runner VM of the cluster and uploads it to the stab
 The runner is the official [ghcr.io/actions/actions-runner](https://github.com/actions/runner) image, unmodified (Ubuntu, passwordless `sudo` for `runner`, no
 podman, buildah or Homebrew tools: a job installs what it needs). A Docker daemon runs inside the runner container, so a job
 can `docker run`; containers on its default bridge reach the network (NAT), but published ports (`-p`) are not reachable
-from outside the container. `container-entrypoint` delegates the cgroup controllers to nested containers (the processes of the
-container move into a child cgroup, as in docker:dind), so a job can also run systemd in one, such as a kind node. Both OS images carry the same tag,
+from outside the container. The container's processes start in a child cgroup (`run.oci.delegate-cgroup` of crun), so nested
+containers get the cgroup controllers and a job can run systemd in one, such as a kind node. Both OS images carry the same tag,
 `latest-<runner version>-<YYYYMMDD>-<revision>`, e.g. `latest-2.338.2-20261115-5`: the runner version (not the OS image version), the UTC build date, and the build of that day. Versioned tags are never
 moved; `latest` is the newest release of each image. The runner version is also the image label
 `org.opencontainers.image.runner-version` and shows in `/usr/lib/os-release` (`VARIANT`, see `bootc status`).
