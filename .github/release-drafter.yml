@@ -1,4 +1,4 @@
-change-template: '- $TITLE (#$NUMBER)'
+change-template: '- $CHANGE_TITLE ($CHANGE_REFERENCE)'
 change-title-escapes: '\<*_&'
 no-changes-template: '- No changes, rebuilt with the latest base image and packages'
 categories:
